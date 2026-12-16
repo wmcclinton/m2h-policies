@@ -1,0 +1,17 @@
+mujoco==4.1.0
+numpy
+onnxruntime
+imageio
+imageio-ffmpeg
+# training
+torch
+onnx
+mujoco-warp==4.1.0 ; platform_system == "Linux"
+warp-lang==1.20.1 ; platform_system == "Linux"
+# rehearsal (runs the robot's own code)
+omegaconf
+pyyaml
+python-can
+pyserial
+inputs
+loop-rate-limiters

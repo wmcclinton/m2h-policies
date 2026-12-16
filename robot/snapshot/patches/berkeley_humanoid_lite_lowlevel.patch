@@ -1,0 +1,331 @@
+diff --git a/berkeley_humanoid_lite_lowlevel/recoil/core.py b/berkeley_humanoid_lite_lowlevel/recoil/core.py
+index 852752e..fdaf444 100644
+--- a/berkeley_humanoid_lite_lowlevel/recoil/core.py
++++ b/berkeley_humanoid_lite_lowlevel/recoil/core.py
+@@ -582,11 +582,39 @@ class Bus:
+         ))
+ 
+     def receive_pdo_2(self, device_id: int) -> tuple:
+-        rx_frame = self.receive(filter_device_id=device_id, timeout=0.001)
+-
+-        if rx_frame:
+-            measured_position, measured_velocity = struct.unpack("<ff", rx_frame.data[0:8])
+-            return measured_position, measured_velocity
+-        else:
+-            print(f"ERROR: <{self.channel}> No response from device {device_id}, timeout")
+-            return None, None
++    # One overall 10 ms deadline.
++        deadline = time.monotonic() + 0.010
++
++        while True:
++            remaining = deadline - time.monotonic()
++
++            if remaining <= 0:
++                break
++
++            # Receive one frame at a time so unrelated traffic cannot
++            # restart the overall timeout.
++            frame = self.receive(timeout=remaining)
++
++            if frame is None:
++                break
++
++            if frame.device_id != device_id:
++                continue
++
++            if frame.func_id != Function.TRANSMIT_PDO_2:
++                continue
++
++            if len(frame.data) != 8:
++                print(
++                    f"ERROR: <{self.channel}> Invalid PDO2 length "
++                    f"from device {device_id}: {len(frame.data)}"
++                )
++                return None, None
++
++            return struct.unpack("<ff", frame.data)
++
++        print(
++            f"ERROR: <{self.channel}> No PDO2 response "
++            f"from device {device_id} within 10 ms"
++        )
++        return None, None
+\ No newline at end of file
+diff --git a/berkeley_humanoid_lite_lowlevel/robot/humanoid.py b/berkeley_humanoid_lite_lowlevel/robot/humanoid.py
+index c4fb4d0..9c84dee 100644
+--- a/berkeley_humanoid_lite_lowlevel/robot/humanoid.py
++++ b/berkeley_humanoid_lite_lowlevel/robot/humanoid.py
+@@ -1,6 +1,8 @@
+ # Copyright (c) 2025, The Berkeley Humanoid Lite Project Developers.
+ 
++import os
+ import time
++from pathlib import Path
+ 
+ from omegaconf import OmegaConf
+ import numpy as np
+@@ -24,7 +26,12 @@ def linear_interpolate(start: np.ndarray, end: np.ndarray, percentage: float) ->
+ 
+ 
+ class Humanoid:
+-    def __init__(self):
++    def __init__(self, calibration_path=None):
++        # CHANGED: offsets come from your tune_left/right_leg_offsets.py ->
++        # update_standing_calibration.py file, validated before any CAN or serial port opens.
++        config_path, offsets = self.load_calibration(calibration_path)
++        print(f"Calibration: {config_path}")
++
+ 
+         # self.left_arm_transport = recoil.Bus("can0")
+         # self.right_arm_transport = recoil.Bus("can1")
+@@ -47,22 +54,22 @@ class Humanoid:
+             # (self.right_arm_transport,  8,  "right_elbow_pitch_joint"       ),  # noqa: E241
+             # (self.right_arm_transport,  10, "right_wrist_yaw_joint"         ),  # noqa: E241
+ 
+-            (self.left_leg_transport,   1,  "left_hip_roll_joint"           ),  # noqa: E241
+-            (self.left_leg_transport,   3,  "left_hip_yaw_joint"            ),  # noqa: E241
++            (self.left_leg_transport,   3,  "left_hip_roll_joint"           ),  # CHANGED: upstream id 1  # noqa: E241
++            (self.left_leg_transport,   1,  "left_hip_yaw_joint"            ),  # CHANGED: upstream id 3  # noqa: E241
+             (self.left_leg_transport,   5,  "left_hip_pitch_joint"          ),  # noqa: E241
+             (self.left_leg_transport,   7,  "left_knee_pitch_joint"         ),  # noqa: E241
+             (self.left_leg_transport,   11, "left_ankle_pitch_joint"        ),  # noqa: E241
+             (self.left_leg_transport,   13, "left_ankle_roll_joint"         ),  # noqa: E241
+ 
+-            (self.right_leg_transport,  2,  "right_hip_roll_joint"          ),  # noqa: E241
+-            (self.right_leg_transport,  4,  "right_hip_yaw_joint"           ),  # noqa: E241
++            (self.right_leg_transport,  4,  "right_hip_roll_joint"          ),  # CHANGED: upstream id 2  # noqa: E241
++            (self.right_leg_transport,  2,  "right_hip_yaw_joint"           ),  # CHANGED: upstream id 4  # noqa: E241
+             (self.right_leg_transport,  6,  "right_hip_pitch_joint"         ),  # noqa: E241
+             (self.right_leg_transport,  8,  "right_knee_pitch_joint"        ),  # noqa: E241
+             (self.right_leg_transport,  12, "right_ankle_pitch_joint"       ),  # noqa: E241
+             (self.right_leg_transport,  14, "right_ankle_roll_joint"        ),  # noqa: E241
+         ]
+ 
+-        self.imu = SerialImu(baudrate=Baudrate.BAUD_460800)
++        self.imu = SerialImu(baudrate=Baudrate.BAUD_115200)  # CHANGED: your IMU baud (upstream 460800)
+         self.imu.run_forever()
+ 
+         # Start joystick thread
+@@ -87,7 +94,7 @@ class Humanoid:
+             -1, 1,
+             -1, 1, 1,
+             1,
+-            1, 1
++            1, -1   # CHANGED: right ankle roll direction (upstream +1)
+         ], dtype=np.float32)
+ 
+         self.position_offsets = np.array([
+@@ -111,12 +118,43 @@ class Humanoid:
+         self.init_percentage = 0.0
+         self.starting_positions = np.zeros_like(self.joint_position_target, dtype=np.float32)
+ 
+-        config_path = "calibration.yaml"
+-        with open(config_path, "r") as f:
+-            config = OmegaConf.load(f)
+-        position_offsets = np.array(config.get("position_offsets", None))
+-        assert position_offsets.shape[0] == len(self.joints)
+-        self.position_offsets[:] = position_offsets
++        self.position_offsets[:] = offsets  # CHANGED: from calibration_standing.yaml (loaded above)
++
++    # CHANGED: your load_calibration(), copied unchanged from your humanoid.py.
++    @staticmethod
++    def load_calibration(calibration_path=None):
++        """Validate the combined calibration before opening CAN or serial."""
++        explicit = calibration_path or os.environ.get("BHL_CALIBRATION")
++        if explicit:
++            path = Path(explicit).expanduser().resolve()
++        else:
++            relative = Path("scripts/motor/standing_preflight/standing_setup/calibration_standing.yaml")
++            # In the installed source tree, the package root contains scripts/.
++            candidates = [parent / relative for parent in Path(__file__).resolve().parents]
++            found = [p for p in candidates if p.is_file()]
++            if len(found) != 1:
++                raise FileNotFoundError(
++                    "Set BHL_CALIBRATION to the full calibration_standing.yaml path."
++                )
++            path = found[0]
++        config = OmegaConf.load(path)
++        offsets = np.asarray(config.get("position_offsets"), dtype=np.float64)
++        if offsets.shape != (12,) or not np.isfinite(offsets).all():
++            raise ValueError("Calibration must contain 12 finite radian offsets")
++        names = ["hip_roll", "hip_yaw", "hip_pitch", "knee_pitch", "ankle_pitch", "ankle_roll"]
++        for side, ids, signs, start, bus in [
++            ("left", [3,1,5,7,11,13], [-1,1,-1,-1,-1,1], 0, "can0"),
++            ("right", [4,2,6,8,12,14], [-1,1,1,1,1,-1], 6, "can1"),
++        ]:
++            meta = config.get(side + "_leg_tuner", {})
++            expected = [[f"leg_{side}_{name}_joint", ident, sign, start+i]
++                        for i, (name, ident, sign) in enumerate(zip(names, ids, signs))]
++            actual = [list(row) for row in meta.get("joint_mapping", [])]
++            if (actual != expected or meta.get("units") != "radians"
++                    or meta.get("can_channel") != bus
++                    or meta.get("formula") != "q_rad = direction * measured_position_rad - offset_rad"):
++                raise ValueError(f"{side} calibration metadata does not match the hardware mapping")
++        return path, offsets
+ 
+     def enter_damping(self):
+         self.joint_kp = np.zeros((len(self.joints),), dtype=np.float32)
+diff --git a/berkeley_humanoid_lite_lowlevel/robot/imu.py b/berkeley_humanoid_lite_lowlevel/robot/imu.py
+index 783fb37..8487b9a 100644
+--- a/berkeley_humanoid_lite_lowlevel/robot/imu.py
++++ b/berkeley_humanoid_lite_lowlevel/robot/imu.py
+@@ -242,7 +242,7 @@ class SerialImu:
+ 
+         # print(type, data1, data2, data3, data4, sumcrc)
+         if frame_type == FrameType.TIME:
+-            _, year, month, day, hour, minute, second, millisecond = struct.unpack("<BBBBhB", frame)
++            return
+ 
+         elif frame_type == FrameType.ACCELERATION:
+             self.acceleration[0] = data1 * 16.0 / 32768.0  # g
+@@ -281,7 +281,13 @@ class SerialImu:
+         """
+         self.start_time = time.time()
+         while not self.is_stopped.is_set():
+-            self.__read_frame()
++            try:
++                self.__read_frame()
++            except Exception:
++                # cancel_read may return an empty or partial frame during stop.
++                if self.is_stopped.is_set():
++                    break
++                raise
+ 
+     def run_forever(self) -> None:
+         """
+@@ -305,6 +311,19 @@ class SerialImu:
+         Stop the IMU reading loop.
+         """
+         self.is_stopped.set()
++        thread = getattr(self, "thread", None)
++        if thread is not None and thread.is_alive():
++            cancel = getattr(self.ser, "cancel_read", None)
++            if cancel is not None:
++                try:
++                    cancel()
++                except (OSError, serial.SerialException):
++                    pass  # Fall back to the serial read timeout.
++            if thread is threading.current_thread():
++                raise RuntimeError("IMU stop must be called outside its reader thread")
++            thread.join(timeout=float(self.read_timeout or 4) + 1.0)
++            if thread.is_alive():
++                raise RuntimeError("IMU reader did not exit; serial port left open")
+ 
+     def unlock(self) -> None:
+         """
+@@ -400,7 +419,7 @@ class SerialImu:
+ 
+ 
+ if __name__ == "__main__":
+-    imu = SerialImu(baudrate=Baudrate.BAUD_460800)
++    imu = SerialImu(baudrate=Baudrate.BAUD_9600)
+ 
+     # change baudrate:
+     # imu.unlock()
+diff --git a/scripts/calibrate_joints.py b/scripts/calibrate_joints.py
+index 82366e4..a3dc8c8 100644
+--- a/scripts/calibrate_joints.py
++++ b/scripts/calibrate_joints.py
+@@ -7,14 +7,14 @@ Run this script after each power cycle to calibrate the encoder offset of each j
+ """
+ 
+ import time
+-
++import threading
+ import numpy as np
+ import yaml
+ 
+ from berkeley_humanoid_lite_lowlevel.robot import Humanoid
+ 
+ 
+-robot = Humanoid()
++robot = Humanoid(use_gamepad=False)
+ 
+ joint_axis_directions = np.array([
+     -1, +1, -1,
+@@ -46,10 +46,18 @@ ideal_values = np.array([
+ print("initial readings:")
+ limit_readings = np.array([joint[0].read_position_measured(joint[1]) for joint in robot.joints]) * joint_axis_directions
+ print([f"{reading:.2f}" for reading in limit_readings])
++finished = threading.Event()
+ 
+-while robot.command_controller.commands.get("mode_switch") != 1:
+-    joint_readings = np.array([joint[0].read_position_measured(joint[1]) for joint in robot.joints]) * joint_axis_directions
+ 
++def wait_for_enter():
++    input("\nMove all joints to their required limits, then press ENTER to save.\n")
++    finished.set()
++
++
++keyboard_thread = threading.Thread(target=wait_for_enter, daemon=True)
++keyboard_thread.start()
++while not finished.is_set():    
++    joint_readings = np.array([joint[0].read_position_measured(joint[1]) for joint in robot.joints]) * joint_axis_directions
+     limit_readings[0] = min(limit_readings[0], joint_readings[0])
+     limit_readings[1] = max(limit_readings[1], joint_readings[1])
+     limit_readings[2] = max(limit_readings[2], joint_readings[2])
+diff --git a/scripts/motor/move_actuator.py b/scripts/motor/move_actuator.py
+index 988bf65..d7a899d 100644
+--- a/scripts/motor/move_actuator.py
++++ b/scripts/motor/move_actuator.py
+@@ -12,8 +12,8 @@ bus = recoil.Bus(channel=args.channel, bitrate=1000000)
+ 
+ device_id = args.id
+ 
+-kp = 0.2
+-kd = 0.005
++kp = 0.6
++kd = 0.013
+ 
+ frequency = 1.0  # motion frequency is 1 Hz
+ amplitude = 1.0  # motion amplitude is 1 rad
+diff --git a/scripts/run_locomotion.py b/scripts/run_locomotion.py
+index e885e97..23a5c29 100644
+--- a/scripts/run_locomotion.py
++++ b/scripts/run_locomotion.py
+@@ -1,6 +1,7 @@
+ # Copyright (c) 2025, The Berkeley Humanoid Lite Project Developers.
+ 
+-from cc.udp import UDP
++import os
++
+ from loop_rate_limiters import RateLimiter
+ 
+ from berkeley_humanoid_lite_lowlevel.robot import Humanoid
+@@ -13,7 +14,12 @@ cfg = Cfg.from_arguments()
+ 
+ print(f"Policy frequency: {1 / cfg.policy_dt} Hz")
+ 
+-udp = UDP(("0.0.0.0", 11000), ("172.28.0.5", 11000))
++# CHANGED: the UDP stream only feeds Berkeley's visualizer at 172.28.0.5. It is off unless
++# BHL_VISUALIZER_UDP=1, so a busy port 11000 can't stop the controller from starting.
++udp = None
++if os.environ.get("BHL_VISUALIZER_UDP") == "1":
++    from cc.udp import UDP
++    udp = UDP(("0.0.0.0", 11000), ("172.28.0.5", 11000))
+ 
+ 
+ # Initialize and start policy controller
+@@ -32,7 +38,8 @@ try:
+     while True:
+         actions = controller.update(obs)
+         obs = robot.step(actions)
+-        udp.send_numpy(obs)
++        if udp:
++            udp.send_numpy(obs)
+ 
+         rate.sleep()
+ 
+diff --git a/scripts/test_imu.py b/scripts/test_imu.py
+index 6ff7715..a1b81f4 100644
+--- a/scripts/test_imu.py
++++ b/scripts/test_imu.py
+@@ -10,7 +10,7 @@ SYNC_1 = b'\x75'
+ SYNC_2 = b'\x65'
+ 
+ 
+-ser = serial.Serial("/dev/serial/by-path/pci-0000:00:14.0-usb-0:4.1:1.0", 1000000, timeout=0.001)
++ser = serial.Serial("/dev/ttyUSB0", 1000000, timeout=0.001)
+ 
+ try:
+     while True:

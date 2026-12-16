@@ -1,0 +1,48 @@
+diff --git a/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml b/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
+index 4169488..db5a106 100644
+--- a/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
++++ b/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
+@@ -2,7 +2,7 @@
+ <!-- Generated using onshape-to-robot -->
+ <!-- Onshape document_id: fc6443b1d89dcba950e85b60 -->
+ <mujoco model="berkeley-humanoid-lite">
+-  <compiler angle="radian" meshdir="assets" autolimits="true"/>
++  <compiler angle="radian" meshdir="../meshes" autolimits="true"/>
+   <default>
+     <default class="berkeley-humanoid-lite">
+       <joint frictionloss="0.1" armature="0.005"/>
+@@ -138,20 +138,20 @@
+     </body>
+   </worldbody>
+   <asset>
+-    <mesh file="merged/base_visual.stl"/>
+-    <mesh file="merged/leg_left_knee_pitch_visual.stl"/>
+-    <mesh file="merged/leg_right_hip_pitch_visual.stl"/>
+-    <mesh file="merged/leg_left_hip_yaw_visual.stl"/>
+-    <mesh file="merged/leg_right_hip_yaw_visual.stl"/>
+-    <mesh file="merged/leg_left_hip_pitch_visual.stl"/>
+-    <mesh file="merged/leg_left_hip_roll_visual.stl"/>
+-    <mesh file="merged/leg_right_hip_roll_visual.stl"/>
+-    <mesh file="merged/leg_right_knee_pitch_visual.stl"/>
+-    <mesh file="merged/leg_left_ankle_roll_visual.stl"/>
+-    <mesh file="merged/leg_right_ankle_roll_visual.stl"/>
+-    <mesh file="merged/imu_2_visual.stl"/>
+-    <mesh file="merged/leg_right_ankle_pitch_visual.stl"/>
+-    <mesh file="merged/leg_left_ankle_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/base_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_knee_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_hip_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_hip_yaw_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_hip_yaw_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_hip_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_hip_roll_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_hip_roll_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_knee_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_ankle_roll_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_ankle_roll_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/imu_2_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_right_ankle_pitch_visual.stl"/>
++    <mesh file="/home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/meshes/leg_left_ankle_pitch_visual.stl"/>
+     <material name="base_visual_material" rgba="0.67254 0.67254 0.67254 1"/>
+     <material name="imu_2_visual_material" rgba="0.8 0.8 0.8 1"/>
+     <material name="leg_left_hip_roll_visual_material" rgba="0.559597 0.559597 0.559597 1"/>

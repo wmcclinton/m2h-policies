@@ -1,0 +1,92 @@
+position_offsets:
+- 0.012217304763960364
+- -0.01570796326794867
+- 0.457276264022505
+- -1.2897983172238094
+- 0.34382986264288284
+- -0.02094395102393231
+- 0.006981317007976965
+- -0.03141592653589788
+- 0.7190756518216683
+- -1.3491395117916134
+- 0.7941248096574173
+- -0.40142572795869624
+left_leg_tuner:
+  schema_version: 1
+  units: radians
+  formula: q_rad = direction * measured_position_rad - offset_rad
+  joint_mapping:
+  - - leg_left_hip_roll_joint
+    - 3
+    - -1
+    - 0
+  - - leg_left_hip_yaw_joint
+    - 1
+    - 1
+    - 1
+  - - leg_left_hip_pitch_joint
+    - 5
+    - -1
+    - 2
+  - - leg_left_knee_pitch_joint
+    - 7
+    - -1
+    - 3
+  - - leg_left_ankle_pitch_joint
+    - 11
+    - -1
+    - 4
+  - - leg_left_ankle_roll_joint
+    - 13
+    - 1
+    - 5
+  can_channel: can0
+  saved_utc: '2026-10-30T21:21:25.904643+00:00'
+  loaded_from: /home/rmlab/Berkeley-Humanoid-Lite/left_leg_calibration_12.yaml
+  model_xml: /home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
+  model_xml_sha256: 29e561f166998afa9d0ee7b87c387ddf3565b7c7d5afb06e0d1f7e0fe2138a4a
+  physical_model_match: unverified
+  save_reason: manual_save
+right_leg_tuner:
+  schema_version: 1
+  units: radians
+  formula: q_rad = direction * measured_position_rad - offset_rad
+  joint_mapping:
+  - - leg_right_hip_roll_joint
+    - 4
+    - -1
+    - 6
+  - - leg_right_hip_yaw_joint
+    - 2
+    - 1
+    - 7
+  - - leg_right_hip_pitch_joint
+    - 6
+    - 1
+    - 8
+  - - leg_right_knee_pitch_joint
+    - 8
+    - 1
+    - 9
+  - - leg_right_ankle_pitch_joint
+    - 12
+    - 1
+    - 10
+  - - leg_right_ankle_roll_joint
+    - 14
+    - -1
+    - 11
+  can_channel: can1
+  saved_utc: '2026-10-30T21:19:21.026333+00:00'
+  loaded_from: /home/rmlab/Berkeley-Humanoid-Lite/right_leg_calibration_17.yaml
+  model_xml: /home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
+  model_xml_sha256: 29e561f166998afa9d0ee7b87c387ddf3565b7c7d5afb06e0d1f7e0fe2138a4a
+  physical_model_match: unverified
+  save_reason: manual_save
+calibration_sources:
+  left: /home/rmlab/Berkeley-Humanoid-Lite/left_leg_calibration_13.yaml
+  right: /home/rmlab/Berkeley-Humanoid-Lite/right_leg_calibration_18.yaml
+  left_sha256: 7ec26520484866b5a0093ecd9d07bb8b338ea945b7cd236b35de27f4de5230f8
+  right_sha256: 2f16b9ac1ce6511a1d276d81ca3bfdb098fa1668b33b746595c539b23e900367
+  merged_utc: '2026-10-30T21:23:26.695163+00:00'
+  selection: left indices 0:6 from left file; right indices 6:12 from right file

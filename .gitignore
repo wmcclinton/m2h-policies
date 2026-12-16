@@ -1,0 +1,12 @@
+.venv/
+.uv
+.tools/
+__pycache__/
+.DS_Store
+.ruff_cache/
+/runs/
+/metal2humanoid/
+/standwalk_colab_bundle.zip
+*.log
+short_step_logs/
+/test_thor/

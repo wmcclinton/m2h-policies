@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Fine-tune a leg policy with PPO, starting from a policy that already runs on the robot.
+
+    python bhl/train.py --robot legs --task step --seed-policy policy_biped_4Nm.onnx --out runs/bhl/legs_step
+"""
+import argparse
+import csv
+import json
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+import torch
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from env import DT, HybridEnv, mirror_act, mirror_obs, task  # noqa: E402
+from nets import ActorCritic, RunningNorm  # noqa: E402
+
+HIDDEN = (256, 128, 128)          # the robot's policies
+
+
+def load_actor(net, path):
+    import onnx
+    from onnx import numpy_helper
+    weights = {i.name: torch.tensor(numpy_helper.to_array(i).copy()) for i in onnx.load(str(path)).graph.initializer}
+    net.actor.load_state_dict({k.removeprefix("actor."): v for k, v in weights.items()})
+
+
+def export(net, path):
+    torch.onnx.export(net.actor, (torch.zeros(1, 45),), str(path), input_names=["obs"], output_names=["actions"],
+                      opset_version=17, dynamo=False)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--task", choices=("step", "walk", "stand"), default="step")
+    p.add_argument("--robot", choices=("legs", "hybrid"), default="legs"); p.add_argument("--ankle", type=float, default=3.5)
+    p.add_argument("--seed-policy", type=Path); p.add_argument("--resume", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--envs", type=int, default=1024); p.add_argument("--iterations", type=int, default=1500)
+    p.add_argument("--steps", type=int, default=24); p.add_argument("--threads", type=int, default=8)
+    p.add_argument("--torque", type=float, default=4.); p.add_argument("--std", type=float, default=.3)
+    p.add_argument("--lr", type=float, default=3e-4); p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--warmup", type=int, default=25, help="iterations that train only the critic")
+    p.add_argument("--push-from", type=int, default=200, help="iteration at which pushes start; full strength 400 later")
+    p.add_argument("--gpu", action="store_true", help="simulate on the GPU with MuJoCo Warp")
+    p.add_argument("--reward", nargs="*", default=[], help="override weights, e.g. ankle_effort=-.1")
+    p.add_argument("--push", type=float)
+    p.add_argument("--minutes", type=float, default=1e9)
+    a = p.parse_args()
+    torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    job = task(a.task, robot=a.robot, torque=a.torque, ankle=a.ankle)
+    for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
+    if a.push is not None: job.push = a.push
+    if a.gpu:
+        from gpu_env import GpuEnv
+        env = GpuEnv(job, a.envs, a.seed)
+    else: env = HybridEnv(job, a.envs, a.seed, a.threads)
+    net = ActorCritic(45, env.critic_dim, 12, HIDDEN, a.std); norm = RunningNorm(env.critic_dim)
+    if a.seed_policy: load_actor(net, a.seed_policy)
+    if a.resume:
+        k = torch.load(a.resume, map_location="cpu", weights_only=False)
+        net.load_state_dict(k["net"]); norm.load_state_dict(k["norm"]); a.warmup = 0
+    net.to(dev); norm.to(dev)
+    opt = torch.optim.Adam(net.parameters(), lr=a.lr); lr = a.lr
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out/"config.json").write_text(json.dumps(dict(task=asdict(env.t), args={k: str(v) for k, v in vars(a).items()}), indent=1))
+    T, N = a.steps, a.envs; tt = lambda x: torch.as_tensor(x, device=dev, dtype=torch.float32)
+    obs, cob = map(tt, env.observe()); start = time.time(); writer = None; log = open(a.out/"progress.csv", "w", newline="")
+    gamma, lam = .99, .95
+    for it in range(a.iterations):
+        t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/400)); B = {k: [] for k in "o c a lp v r d mu sd".split()}
+        for _ in range(T):
+            norm.update(cob); c = norm(cob)
+            act, lp, mu, sd = net.act(obs)
+            with torch.no_grad(): v = net.value(c)
+            o2, c2, r, fell, over, final = env.step(act if a.gpu else act.cpu().numpy())
+            r = tt(r)
+            if over.any():
+                with torch.no_grad(): r = r + gamma*tt(over)*net.value(norm(tt(final)))
+            for k, x in zip(B, (obs, c, act, lp, v, r, tt(fell | over), mu, sd)): B[k].append(x)
+            obs, cob = tt(o2), tt(c2)
+        B = {k: torch.stack(x) for k, x in B.items()}; sim = time.time() - t0
+        with torch.no_grad():
+            nxt = net.value(norm(cob)); adv = torch.zeros_like(B["r"]); g = torch.zeros(N, device=dev)
+            for t in reversed(range(T)):
+                live = 1 - B["d"][t]; g = B["r"][t] + gamma*nxt*live - B["v"][t] + gamma*lam*live*g
+                adv[t] = g; nxt = B["v"][t]
+            ret = (adv + B["v"]).reshape(-1); adv = ((adv - adv.mean())/(adv.std() + 1e-8)).reshape(-1)
+        F = {k: x.reshape(T*N, *x.shape[2:]) for k, x in B.items()}; kls, vls = [], []; actor = it >= a.warmup
+        for _ in range(5):
+            for i in torch.randperm(T*N, device=dev).chunk(4):
+                lp, ent, v, mu, sd = net.evaluate(F["o"][i], F["c"][i], F["a"][i])
+                vc = F["v"][i] + (v - F["v"][i]).clamp(-.2, .2)
+                vl = torch.max((v - ret[i])**2, (vc - ret[i])**2).mean(); loss = vl
+                if actor:
+                    ratio = torch.exp(lp - F["lp"][i])
+                    sur = -torch.min(ratio*adv[i], ratio.clamp(.8, 1.2)*adv[i]).mean()
+                    sym = ((net.actor(mirror_obs(F["o"][i])) - mirror_act(mu).detach())**2).mean()
+                    loss = loss + sur - .003*ent.mean() + .2*sym
+                opt.zero_grad(); loss.backward()
+                torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step()
+                with torch.no_grad():
+                    net.log_std.clamp_(np.log(.12), np.log(.6))
+                    kls.append((torch.log(sd/F["sd"][i]) + (F["sd"][i]**2 + (F["mu"][i] - mu)**2)/(2*sd**2) - .5).sum(-1).mean().item())
+                vls.append(vl.item())
+        kl = float(np.mean(kls))
+        if actor:
+            lr = max(1e-5, lr/1.5) if kl > .02 else min(1e-3, lr*1.5) if kl < .005 else lr
+            for g in opt.param_groups: g["lr"] = lr
+        s = env.pop_stats(); el = (time.time() - start)/60
+        if s:
+            row = dict(it=it + 1, minutes=round(el, 2), sps=int(N*T/(time.time() - t0)), kl=kl, lr=lr, value_loss=np.mean(vls),
+                       std=net.log_std.exp().mean().item(), **s)
+            if writer is None: writer = csv.DictWriter(log, row); writer.writeheader()
+            writer.writerow({k: f"{v:.5g}" for k, v in row.items()}); log.flush()
+            if it % 10 == 9 or it < 3:
+                print(f"it {it+1:4d} {el:5.1f} min {row['sps']:6d} sps sim {sim:.2f}s | ret {s['ret']:6.1f} len {s['seconds']:4.1f}s "
+                      f"falls {s['fall_rate']:.2f} lin {s['track_lin']:.1f} yaw {s['track_yaw']:.1f} air {s['air_time']:.2f} stuck {s['stuck']:.1f} "
+                      f"sat {s['saturation']:.2f} | kl {kl:.4f} lr {lr:.0e} std {row['std']:.2f}", flush=True)
+        last = it + 1 == a.iterations or el > a.minutes
+        if it % 50 == 49 or last:
+            torch.save(dict(net=net.state_dict(), norm=norm.state_dict(), it=it + 1), a.out/"latest.pt")
+            cpu = ActorCritic(45, env.critic_dim, 12, HIDDEN); cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
+            export(cpu, a.out/f"policy_{it+1:04d}.onnx")
+        if last: break
+    print("done", flush=True)
+
+
+if __name__ == "__main__":
+    main()

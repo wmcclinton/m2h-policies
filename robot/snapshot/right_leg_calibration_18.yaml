@@ -1,0 +1,50 @@
+position_offsets:
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+- 0.006981317007976965
+- -0.03141592653589788
+- 0.7190756518216683
+- -1.3491395117916134
+- 0.7941248096574173
+- -0.40142572795869624
+right_leg_tuner:
+  left_offsets_origin: zero_placeholders
+  schema_version: 1
+  units: radians
+  formula: q_rad = direction * measured_position_rad - offset_rad
+  joint_mapping:
+  - - leg_right_hip_roll_joint
+    - 4
+    - -1
+    - 6
+  - - leg_right_hip_yaw_joint
+    - 2
+    - 1
+    - 7
+  - - leg_right_hip_pitch_joint
+    - 6
+    - 1
+    - 8
+  - - leg_right_knee_pitch_joint
+    - 8
+    - 1
+    - 9
+  - - leg_right_ankle_pitch_joint
+    - 12
+    - 1
+    - 10
+  - - leg_right_ankle_roll_joint
+    - 14
+    - -1
+    - 11
+  can_channel: can1
+  saved_utc: '2026-10-30T21:19:21.026333+00:00'
+  loaded_from: /home/rmlab/Berkeley-Humanoid-Lite/right_leg_calibration_17.yaml
+  model_xml: /home/rmlab/Berkeley-Humanoid-Lite/source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/berkeley_humanoid_lite_biped.xml
+  model_xml_sha256: 29e561f166998afa9d0ee7b87c387ddf3565b7c7d5afb06e0d1f7e0fe2138a4a
+  physical_model_match: unverified
+  save_reason: manual_save

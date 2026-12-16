@@ -1,0 +1,29 @@
+diff --git a/.gitmodules b/.gitmodules
+index fdc7b5f..30692f8 100644
+--- a/.gitmodules
++++ b/.gitmodules
+@@ -1,6 +1,6 @@
+ [submodule "source/berkeley_humanoid_lite_assets"]
+ 	path = source/berkeley_humanoid_lite_assets
+-	url = git@github.com:HybridRobotics/Berkeley-Humanoid-Lite-Assets.git
++	url = https://github.com/HybridRobotics/Berkeley-Humanoid-Lite-Assets.git
+ [submodule "source/berkeley_humanoid_lite_lowlevel"]
+ 	path = source/berkeley_humanoid_lite_lowlevel
+-	url = git@github.com:HybridRobotics/Berkeley-Humanoid-Lite-Lowlevel.git
++	url = https://github.com/HybridRobotics/Berkeley-Humanoid-Lite-Lowlevel.git
+diff --git a/source/berkeley_humanoid_lite/berkeley_humanoid_lite/environments/mujoco.py b/source/berkeley_humanoid_lite/berkeley_humanoid_lite/environments/mujoco.py
+index 886497b..b83f040 100644
+--- a/source/berkeley_humanoid_lite/berkeley_humanoid_lite/environments/mujoco.py
++++ b/source/berkeley_humanoid_lite/berkeley_humanoid_lite/environments/mujoco.py
+@@ -35,9 +35,9 @@ class MujocoEnv:
+ 
+         # Load appropriate MJCF model based on robot configuration
+         if cfg.num_joints == 22:
+-            self.mj_model = mujoco.MjModel.from_xml_path("source/berkeley_humanoid_lite_assets/data/mjcf/bhl_scene.xml")
++            self.mj_model = mujoco.MjModel.from_xml_path("source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/bhl_scene.xml")
+         else:
+-            self.mj_model = mujoco.MjModel.from_xml_path("source/berkeley_humanoid_lite_assets/data/mjcf/bhl_biped_scene.xml")
++            self.mj_model = mujoco.MjModel.from_xml_path("source/berkeley_humanoid_lite_assets/data/robots/berkeley_humanoid/berkeley_humanoid_lite/mjcf/bhl_biped_scene.xml")
+ 
+         self.mj_data = mujoco.MjData(self.mj_model)
+         self.mj_model.opt.timestep = self.cfg.physics_dt
