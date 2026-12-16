@@ -17,6 +17,8 @@ to run them on the real robot.
 | Falls in 300 simulated trials | 4 | 4 |
 | Run it on the robot | `python run_short_step.py` | `python run_short_step.py --robot hybrid` |
 
+**Picking this up from someone else? Start with [HANDOFF.md](HANDOFF.md).**
+
 ## I want to...
 
 - **Run it on the robot tonight:** follow [docs/run-on-robot.md](docs/run-on-robot.md) from top to bottom.
