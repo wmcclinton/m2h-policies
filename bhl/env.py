@@ -51,6 +51,12 @@ class Task:
     enc_rate: float = .0025              # its drift [rad/s]
     enc_max: float = .12
     imu0: float = .05                    # IMU mounting error [rad]
+    slope: float = 0.                    # floor tilt of up to this angle, a different one for every robot [rad]
+    strength: tuple = (.9, 1.)           # real motor limit as a fraction of the configured one
+    width: float = .15                   # wanted distance between the feet when standing [m]
+    level_down: float = .06              # how much easier the pushes get after a fall
+    hang: float = 0.                     # fraction of episodes that start with the trunk held by a harness for 0.5 to 3 s
+    tidy: bool = False                   # standing with uneven feet does not count as settled
     rewards: dict = field(default_factory=lambda: dict(REWARDS))
 
 
@@ -61,12 +67,15 @@ def task(name, **kw):
     if name == "step":                   # stand, and take short slow steps when told to move
         t.vx, t.vy, t.wz, t.stand_fraction, t.push, t.track_width = (-.12, .25), (-.1, .1), (-.3, .3), .3, .35, .02
         t.rewards.update(air_time=4.0, swing_height=.4, both_feet=1.0, still=-.8, ankle_effort=-.03, stuck=-2.0)
-    if name == "robust":                 # robust_env.py: one policy that stands and walks with drifting sensors
+    if name in ("robust", "robust2"):                 # robust_env.py: one policy that stands and walks with drifting sensors
         t.vx, t.vy, t.wz, t.stand_fraction, t.push, t.track_width = (-.15, .3), (-.1, .1), (-.3, .3), .4, .8, .012
         t.load_lb = (4.7, 10.5)
         t.rewards.update(air_time=4.0, swing_height=.4, both_feet=.6, still=-.3, stuck=-4.0, hip=-.2, action_rate=-.03,
                          ankle_effort=-.1, target_limits=-8.0, termination=-10.0, knee_effort=-.05,
                          centred=1.0, square=1.0, feet_off=-5.0, narrow=-10.0, catch_step=2.0)
+    if name == "robust2":                # second round: also sloping floors, weaker motors, harness starts, exact average speed
+        t.push, t.load_lb, t.slope, t.strength, t.level_down, t.hang, t.tidy = 1., (4.5, 11.), .035, (.8, 1.), .08, .2, True
+        t.rewards.update(square=2.0, still=-.4, track_avg=-8.0, yaw_avg=-2.0, near_limit=-3.0)
     return t
 
 

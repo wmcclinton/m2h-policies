@@ -37,9 +37,24 @@ def export(net, path):
                       opset_version=17, dynamo=False)
 
 
+class Teacher(torch.nn.Module):
+    """A finished policy of any size; it reads the newest frames of a longer memory."""
+    def __init__(self, path):
+        super().__init__(); import onnx
+        from onnx import numpy_helper
+        w = {i.name.removeprefix("actor."): torch.tensor(numpy_helper.to_array(i).copy()) for i in onnx.load(str(path)).graph.initializer}
+        ks = sorted({int(k.split(".")[0]) for k in w}); self.n = w[f"{ks[0]}.weight"].shape[1]; layers = []
+        for k in ks:
+            l = torch.nn.Linear(*w[f"{k}.weight"].shape[::-1]); l.weight.data, l.bias.data = w[f"{k}.weight"], w[f"{k}.bias"]; layers += [l, torch.nn.ELU()]
+        self.net = torch.nn.Sequential(*layers[:-1])
+
+    @torch.no_grad()
+    def forward(self, obs): return self.net(obs[:, -self.n:])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--task", choices=("step", "walk", "stand", "robust"), default="step")
+    p.add_argument("--task", choices=("step", "walk", "stand", "robust", "robust2"), default="step")
     p.add_argument("--robot", choices=("legs", "hybrid"), default="legs"); p.add_argument("--ankle", type=float, default=3.5)
     p.add_argument("--seed-policy", type=Path); p.add_argument("--resume", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -54,6 +69,10 @@ def main():
     p.add_argument("--push", type=float); p.add_argument("--push-ramp", type=int, default=400)
     p.add_argument("--hip", type=float, help="hip torque limit if different from --torque")
     p.add_argument("--history", type=int, default=0, help="robust task: extra past frames the policy sees")
+    p.add_argument("--hidden", type=int, nargs="*", default=HIDDEN)
+    p.add_argument("--teacher", type=Path, help="policy to copy first, for a network of another size")
+    p.add_argument("--copy", type=int, default=150, help="iterations spent copying the teacher"); p.add_argument("--width", type=float)
+    p.add_argument("--end-stops", type=float, nargs=3, metavar=("FROM", "TO", "ITERATIONS"), help="change the near_limit weight gradually")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
@@ -61,14 +80,16 @@ def main():
     job = task(a.task, robot=a.robot, torque=a.torque, ankle=a.ankle, hip=a.hip, history=a.history)
     for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
     if a.push is not None: job.push = a.push
-    if a.task == "robust":
+    if a.width: job.width = a.width
+    robust = a.task.startswith("robust"); teacher = Teacher(a.teacher).to(dev) if a.teacher else None
+    if robust:
         from robust_env import RobustEnv
         env = RobustEnv(job, a.envs, a.seed)
     elif a.gpu:
         from gpu_env import GpuEnv
         env = GpuEnv(job, a.envs, a.seed)
     else: env = HybridEnv(job, a.envs, a.seed, a.threads)
-    net = ActorCritic(env.obs_dim, env.critic_dim, 12, HIDDEN, a.std); norm = RunningNorm(env.critic_dim)
+    net = ActorCritic(env.obs_dim, env.critic_dim, 12, tuple(a.hidden), a.std); norm = RunningNorm(env.critic_dim)
     if a.seed_policy: load_actor(net, a.seed_policy)
     if a.resume:
         k = torch.load(a.resume, map_location="cpu", weights_only=False)
@@ -81,12 +102,13 @@ def main():
     obs, cob = map(tt, env.observe()); start = time.time(); writer = None; log = open(a.out/"progress.csv", "w", newline="")
     gamma, lam = .99, .95
     for it in range(a.iterations):
+        if a.end_stops: f, g, n = a.end_stops; env.t.rewards["near_limit"] = f + (g - f)*min(1., it/n)
         t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/a.push_ramp)); B = {k: [] for k in "o c a lp v r d mu sd".split()}
         for _ in range(T):
             norm.update(cob); c = norm(cob)
             act, lp, mu, sd = net.act(obs)
             with torch.no_grad(): v = net.value(c)
-            o2, c2, r, fell, over, final = env.step(act if a.gpu or a.task == "robust" else act.cpu().numpy())
+            o2, c2, r, fell, over, final = env.step(act if a.gpu or robust else act.cpu().numpy())
             r = tt(r)
             if over.any():
                 with torch.no_grad(): r = r + gamma*tt(over)*net.value(norm(tt(final)))
@@ -99,13 +121,16 @@ def main():
                 live = 1 - B["d"][t]; g = B["r"][t] + gamma*nxt*live - B["v"][t] + gamma*lam*live*g
                 adv[t] = g; nxt = B["v"][t]
             ret = (adv + B["v"]).reshape(-1); adv = ((adv - adv.mean())/(adv.std() + 1e-8)).reshape(-1)
-        F = {k: x.reshape(T*N, *x.shape[2:]) for k, x in B.items()}; kls, vls = [], []; actor = it >= a.warmup
+        F = {k: x.reshape(T*N, *x.shape[2:]) for k, x in B.items()}; kls, vls = [], []; actor = it >= a.warmup; far = False
+        if teacher and it == a.copy:          # Adam is tuned to the tiny gradients of copying; kept, its first PPO steps wreck the policy
+            lr = 5e-5; opt = torch.optim.Adam(net.parameters(), lr=lr)
         for _ in range(5):
             for i in torch.randperm(T*N, device=dev).chunk(4):
                 lp, ent, v, mu, sd = net.evaluate(F["o"][i], F["c"][i], F["a"][i])
                 vc = F["v"][i] + (v - F["v"][i]).clamp(-.2, .2)
                 vl = torch.max((v - ret[i])**2, (vc - ret[i])**2).mean(); loss = vl
-                if actor:
+                if teacher and it < a.copy: loss = loss + 4*((mu - teacher(F["o"][i]))**2).mean()
+                elif actor and not far:
                     ratio = torch.exp(lp - F["lp"][i])
                     sur = -torch.min(ratio*adv[i], ratio.clamp(.8, 1.2)*adv[i]).mean()
                     sym = ((net.actor(mirror_obs(F["o"][i].unflatten(1, (-1, 45))).flatten(1)) - mirror_act(mu).detach())**2).mean()
@@ -115,10 +140,11 @@ def main():
                 with torch.no_grad():
                     net.log_std.clamp_(np.log(.12), np.log(.6))
                     kls.append((torch.log(sd/F["sd"][i]) + (F["sd"][i]**2 + (F["mu"][i] - mu)**2)/(2*sd**2) - .5).sum(-1).mean().item())
+                    far = far or (kls[-1] > .06 and not (teacher and it < a.copy))      # moved too far: only the critic learns until the next batch
                 vls.append(vl.item())
         kl = float(np.mean(kls))
-        if actor:
-            lr = max(1e-5, lr/1.5) if kl > .02 else min(1e-3, lr*1.5) if kl < .005 else lr
+        if actor and not (teacher and it < a.copy):
+            lr = max(1e-5, lr/1.5) if kl > .02 else min(1e-3, lr*1.5) if kl < .007 else lr
             for g in opt.param_groups: g["lr"] = lr
         s = env.pop_stats(); el = (time.time() - start)/60
         if s:
@@ -133,7 +159,8 @@ def main():
         last = it + 1 == a.iterations or el > a.minutes
         if it % 50 == 49 or last:
             torch.save(dict(net=net.state_dict(), norm=norm.state_dict(), it=it + 1), a.out/"latest.pt")
-            cpu = ActorCritic(env.obs_dim, env.critic_dim, 12, HIDDEN); cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
+            if it % 1000 == 999: torch.save(dict(net=net.state_dict(), norm=norm.state_dict(), it=it + 1), a.out/f"checkpoint_{it+1:05d}.pt")
+            cpu = ActorCritic(env.obs_dim, env.critic_dim, 12, tuple(a.hidden)); cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
             export(cpu, a.out/f"policy_{it+1:04d}.onnx")
         if last: break
     print("done", flush=True)

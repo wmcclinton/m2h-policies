@@ -37,8 +37,11 @@ IDLE, DAMPING, POSITION = 1, 2, 0x13
 
 
 class World:
-    def __init__(self, offsets, robot):
-        self.m = mujoco.MjModel.from_xml_path(str(HERE/"model"/f"{robot}.xml")); self.armed = robot == "hybrid"; self.d = mujoco.MjData(self.m)
+    def __init__(self, offsets, robot, load=None):
+        self.m = mujoco.MjModel.from_xml_path(str(HERE/"model"/f"{'hybrid' if robot == 'hybrid' else 'legs'}.xml")); self.armed = robot == "hybrid"; self.d = mujoco.MjData(self.m)
+        for side, lb in zip(("left", "right"), load or ()):           # weight on each shoulder
+            b = self.m.body(f"weight_{side}").id; k = lb*.45359237/self.m.body_mass[b]; self.m.body_mass[b] *= k; self.m.body_inertia[b] *= k
+        if load: mujoco.mj_setConst(self.m, self.d)
         self.m.opt.timestep = .0005; self.m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
         self.lock = threading.Lock(); self.motors = {}; self.held = True; self.frames = []; self.peak = np.zeros(12); self.alive = True
         for key, (side, k, sign) in WIRING.items():
@@ -144,8 +147,10 @@ def gamepad_script(stand, walk):
 
 def main():
     global WORLD
-    p = argparse.ArgumentParser(); p.add_argument("--repo", type=Path, default=HERE.parent/"robot/snapshot"); p.add_argument("--robot", choices=("legs", "hybrid"), default="legs"); p.add_argument("--video")
+    p = argparse.ArgumentParser(); p.add_argument("--repo", type=Path, default=HERE.parent/"robot/snapshot"); p.add_argument("--robot", choices=("legs", "hybrid", "robust"), default="legs"); p.add_argument("--video")
     p.add_argument("--stand", type=float, default=5); p.add_argument("--walk", type=float, default=15)
+    p.add_argument("--load", type=float, nargs=2, metavar=("LEFT", "RIGHT"), help="weight on each shoulder [lb]; default: the model's 5 lb")
+    p.add_argument("--encoder-error", type=float, default=0, help="calibration error of every joint, up to this many degrees")
     a = p.parse_args(); repo = a.repo.resolve(); video = a.video and str(Path(a.video).resolve())
     work = Path(tempfile.mkdtemp(prefix="rehearsal_"))         # the robot's code, with the package installed on top
     shutil.copytree(repo, work, symlinks=False, dirs_exist_ok=True); shutil.copytree(HERE.parent/"robot/package", work, dirs_exist_ok=True)
@@ -157,7 +162,8 @@ def main():
     import yaml
     cal = yaml.safe_load((repo/"source/berkeley_humanoid_lite_lowlevel/scripts/motor/standing_preflight/standing_setup/calibration_standing.yaml").read_text())
     can.interface.Bus = FakeCan; serial.Serial = FakeSerial
-    WORLD = World(cal["position_offsets"], a.robot); script = deque(gamepad_script(a.stand, a.walk)); clock = {"stop": 0}
+    error = np.radians(np.random.default_rng(2).uniform(-a.encoder_error, a.encoder_error, 12))     # the launcher does not know about it
+    WORLD = World(np.array(cal["position_offsets"], float) + error, a.robot, a.load); script = deque(gamepad_script(a.stand, a.walk)); clock = {"stop": 0}
 
     def get_gamepad():
         if "t" not in clock:                             # tap the stop button until the launcher has seen it

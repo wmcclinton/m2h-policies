@@ -21,7 +21,7 @@ from env import DT, LEG_DEFAULT, SUB
 from gpu_env import GpuEnv, rot_inv
 
 LB = .45359237
-COM_X, WIDTH = -.02, .15            # standing target: weight 2 cm behind the foot centre (just ahead of the ankle), feet 15 cm apart
+COM_X = -.02                        # standing target: weight 2 cm behind the foot centre (just ahead of the ankle)
 HIPS, KNEES = [0, 1, 2, 6, 7, 8], [3, 9]
 
 
@@ -49,7 +49,7 @@ def stance_bank(m, q_adr, rng, n=1500):
 class RobustEnv(GpuEnv):
     def setup(self, m, d, pick, extra):
         t, N, dev = self.t, self.N, self.dev
-        self.H = t.history; self.obs_dim = 45*(self.H + 1); self.critic_dim = 70 + 12 + 2 + 3 + 4 + 3
+        self.H = t.history; self.obs_dim = 45*(self.H + 1); self.critic_dim = 70 + 12 + 2 + 3 + 4 + 3 + 4*bool(t.slope)
         g = lambda x: torch.as_tensor(np.asarray(x), device=dev, dtype=torch.float32)
         self.h0 = g(np.array(extra["h0"])[pick] + self.foot_h0)[:, None]; self.load = g(np.array(extra["load"])[pick])
         self.mass = g(np.array(extra["mass"])[pick])
@@ -58,7 +58,8 @@ class RobustEnv(GpuEnv):
         self.force_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.old_imu, self.frame, self.hbuf = z(6), z(45), z(self.H, 45)
         self.level, self.drift = torch.full((N,), .25, device=dev), torch.full((N,), .5, device=dev)
-        self.since = torch.zeros(N, device=dev, dtype=torch.long)
+        self.since, self.held = torch.zeros(N, device=dev, dtype=torch.long), torch.zeros(N, device=dev, dtype=torch.long)
+        self.avg, self.old_cmd, self.hold = z(3), z(3), z(7); self.hold_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.base = m.body("base").id; self.xfrc = wp.to_torch(self.D.xfrc_applied)
         self.bank = g(stance_bank(m, m.jnt_qposadr[m.actuator_trnid[:, 0][:12]], np.random.default_rng(0)))
 
@@ -75,17 +76,20 @@ class RobustEnv(GpuEnv):
         stag = mask & (self.u(0, 1) < .5); q = self.bank[torch.randint(0, len(self.bank), (N,), device=self.dev)].clone()
         self.qpos.copy_(torch.where(stag[:, None], q, self.qpos))
         self.sens[:, self.s["quat"]] = torch.where(stag[:, None], q[:, 3:7], self.sens[:, self.s["quat"]])
+        hang = mask & (self.u(0, 1) < t.hang)                         # feet from 2 cm above the floor to just touching it
+        self.qpos[:, 2] += self.u(-.005, .02)*hang; put(self.hold, self.qpos[:, :7].clone())
+        put(self.hold_left, hang*torch.randint(12, 75, (N,), device=self.dev))
         put(self.q_bias, s*self.u(-t.enc0, t.enc0, 12)); put(self.enc_rate, s*self.u(-t.enc_rate, t.enc_rate, 12))
         start = self.qpos[:, self.q_adr] + self.q_bias       # what the encoders read; the motors start by holding it
         put(self.target, start)
         put(self.mount, s*self.u(-t.imu0, t.imu0, 3)); put(self.gyro_bias, self.u(-.04, .04, 3))
-        for x in (self.imu_walk, self.force, self.force_left, self.old_imu): put(x, torch.zeros_like(x))
+        for x in (self.avg, self.held, self.imu_walk, self.force, self.force_left, self.old_imu): put(x, torch.zeros_like(x))
 
     def observe(self):
         S = self.s; n = lambda x, s: x + s*torch.randn_like(x)
         self.q, self.qd = self.qpos[:, self.q_adr], self.qvel[:, self.v_adr]
         self.gyro, self.vel, self.com = self.sens[:, S["gyro"]].clone(), self.sens[:, S["linvel"]].clone(), self.sens[:, S["com"]].clone()
-        quat = self.sens[:, S["quat"]]; down = torch.zeros_like(self.gyro); down[:, 2] = -1; self.grav = rot_inv(quat, down)
+        quat = self.sens[:, S["quat"]]; self.grav = rot_inv(quat, self.down)
         self.contact = torch.cat([self.sens[:, S["touch_left"]], self.sens[:, S["touch_right"]]], 1) > 1
         tilt = self.mount + self.imu_walk; X = lambda v: v + torch.cross(tilt, v, dim=1)
         imu = torch.cat([n(X(self.gyro) + self.gyro_bias, .1), n(X(self.grav), .02)], 1)
@@ -95,7 +99,7 @@ class RobustEnv(GpuEnv):
         frame = torch.cat([self.cmd, imu, n(dq + self.q_bias, .006), n(self.qd, .5), self.act], 1)
         critic = torch.cat([self.cmd, self.gyro, self.grav, dq, self.qd, self.act, self.vel, self.contact.float(), self.air,
                             (self.com[:, 2:] - self.h0)*5, torch.zeros_like(self.arm), tilt*10, self.q_bias*10, self.load/5 - 1.5,
-                            self.gyro_bias*10, self.mid*10, self.gap*10, self.force/50], 1)
+                            self.gyro_bias*10, self.mid*10, self.gap*10, self.force/50] + ([self.down[:, :2]*10, (self.cmd - self.avg)[:, :2]*5] if self.t.slope else []), 1)
         self.frame = torch.nan_to_num(frame, 0, 0, 0).clamp(-100, 100)
         return self.stack(), torch.nan_to_num(critic, 0, 0, 0).clamp(-100, 100)
 
@@ -107,7 +111,7 @@ class RobustEnv(GpuEnv):
         yaw = torch.atan2(2*(w*z + x*y), 1 - 2*(y*y + z*z)); c, s = torch.cos(yaw), torch.sin(yaw)
         turn = lambda v: torch.stack([c*v[:, 0] + s*v[:, 1], -s*v[:, 0] + c*v[:, 1]], 1)
         L, R = self.sens[:, S["footpos_left"]][:, :2], self.sens[:, S["footpos_right"]][:, :2]
-        self.mid, self.gap = turn(self.com[:, :2] - (L + R)/2), turn(L - R)
+        self.mid, self.gap = turn(self.com[:, :2] + self.h0*self.down[:, :2] - (L + R)/2), turn(L - R)
 
     def _pushes(self):
         t = self.t; due = self.step_n == self.push_at; P = self.level*self.push_scale*t.push
@@ -121,8 +125,14 @@ class RobustEnv(GpuEnv):
         self.force = torch.where(shove[:, None], f, self.force); self.force_left = torch.where(shove, n, self.force_left)
         live = (self.force_left > 0)[:, None]; self.force = self.force*live; self.force_left = (self.force_left - 1).clamp(min=0)
         self.xfrc[:, self.base, :3] = self.force                       # at shoulder height: 8 cm above the trunk's centre
-        self.xfrc[:, self.base, 3] = -.08*self.force[:, 1]; self.xfrc[:, self.base, 4] = .08*self.force[:, 0]
+        self.xfrc[:, self.base, 3] = -.08*self.force[:, 1]; self.xfrc[:, self.base, 4] = .08*self.force[:, 0]; self.xfrc[:, self.base, 5] = 0
         self.push_at += due*torch.randint(60, 160, (self.N,), device=self.dev)
+
+    def _harness(self):
+        """Force and torque of a stiff spring that holds the trunk where the episode began (it starts upright)."""
+        q = self.qpos[:, 3:7]; w, u = q[:, :1], q[:, 1:]; v = self.qvel[:, 3:6]
+        spin = v + 2*torch.cross(u, torch.cross(u, v, dim=1) + w*v, dim=1)                   # free joints keep it in the body frame
+        return torch.cat([4000*(self.hold[:, :3] - self.qpos[:, :3]) - 300*self.qvel[:, :3], -600*u*torch.sign(w) - 20*spin], 1)
 
     def step(self, action):
         t = self.t
@@ -132,8 +142,11 @@ class RobustEnv(GpuEnv):
         slip = (torch.rand_like(self.q_bias) < 2e-4)*self.u(-.035, .035, 12)*self.drift[:, None]
         self.q_bias.copy_((self.q_bias + self.enc_rate*DT + slip).clamp(-t.enc_max, t.enc_max))
         self.imu_walk = (self.imu_walk + .004*torch.randn_like(self.imu_walk)).clamp(-.04, .04)
-        self._pushes()
-        for sub in range(SUB):                                        # the motor compares its target with the drifted encoder
+        self._pushes(); tied = (self.hold_left > 0)[:, None]; self.hold_left = (self.hold_left - 1).clamp(min=0); anyone = bool(tied.any())
+        push = self.xfrc[:, self.base].clone()
+        for sub in range(SUB):
+            if anyone: self.xfrc[:, self.base] = torch.where(tied, self._harness(), push)
+            # the motor compares its target with the drifted encoder
             self.ctrl[:, :12] = torch.where((self.delay > sub)[:, None], self.target, new) - self.q_bias
             wp.capture_launch(self.graph)
         self.target.copy_(new); self.step_n += 1
@@ -146,7 +159,7 @@ class RobustEnv(GpuEnv):
         if done.any():
             self.done_stats.append(torch.cat([self.ret[done, None], self.step_n[done, None]*DT, fell[done, None].float(), self.sums[done]], 1))
             pushed = self.since < 75                                  # fell within 3 s of a push: too hard. Other falls: too much drift
-            self.level = (self.level + .04*over - .06*(fell & pushed)).clamp(.1, 1)
+            self.level = (self.level + .04*over - t.level_down*(fell & pushed)).clamp(.1, 1)
             self.drift = (self.drift + .03*over - .04*(fell & ~pushed)).clamp(.2, 1)
             keep = self.frame, self.old_imu
             self._reset(done); _, c = self.observe(); m = done[:, None]
@@ -167,8 +180,13 @@ class RobustEnv(GpuEnv):
         tau = 20*(self.target - self.q - self.q_bias) - 2*self.qd
         acc = (self.qd - self.qd_prev)/DT; self.qd_prev.copy_(self.qd); dq = self.q - self.default
         aim = self.mid + self.vel[:, :2]*(self.h0/9.81).sqrt()         # where the body is heading: the feet belong under that point
-        ex, ey, gx, gy = aim[:, 0] - COM_X, aim[:, 1], self.gap[:, 0], self.gap[:, 1] - WIDTH
+        ex, ey, gx, gy = aim[:, 0] - COM_X, aim[:, 1], self.gap[:, 0], self.gap[:, 1] - t.width
         off = (ex**2 + ey**2 + 1e-8).sqrt(); catch = idle & (off > .06); settled = idle & ~catch    # off balance: step, do not stand
+        if t.tidy: settled = settled & ((gx**2 + gy**2).sqrt() < .04)  # feet apart: stepping to tidy them up costs nothing
+        same = (c == self.old_cmd).all(1); self.held = torch.where(same, self.held + 1, 0); self.old_cmd.copy_(c)
+        now = torch.cat([self.vel[:, :2], self.gyro[:, 2:]], 1); self.avg += (now - self.avg)*DT/.8        # mean over about two steps
+        slow = (c - self.avg).abs()*((self.held > 40) & (self.since > 50))[:, None]
+        edge = .12                                                     # 7 degrees: keep off the end stops, which carry weight for free in simulation
         R = dict(
             track_lin=torch.exp(-((c[:, :2] - self.vel[:, :2])**2).sum(1)/t.track_width),
             track_yaw=torch.exp(-((c[:, 2] - self.gyro[:, 2])**2)/.0625),
@@ -188,12 +206,15 @@ class RobustEnv(GpuEnv):
             catch_step=((~con)*clip(fh, 0, .03)/.03).sum(1)*single*catch,
             centred=torch.exp(-(ex**2 + ey**2)/.03**2)*idle, square=torch.exp(-(gx**2 + gy**2)/.035**2)*idle,
             feet_off=(off + (gx**2 + gy**2 + 1e-8).sqrt()).clamp(max=.4)*idle,
-            narrow=clip(.11 - self.gap[:, 1], 0, .1))
+            narrow=clip(.11 - self.gap[:, 1], 0, .1), track_avg=slow[:, :2].sum(1).clamp(max=.4), yaw_avg=slow[:, 2].clamp(max=.5),
+            near_limit=(clip(self.low + edge - self.q, 0, 1) + clip(self.q - self.high + edge, 0, 1)).sum(1))
         x = torch.stack([torch.nan_to_num(R[k]*w*DT, 0, 0, 0).clamp(-12, 5) for k, w in t.rewards.items()], 1)
         self.sums += x
         return x.sum(1)
 
     def pop_stats(self):
         s = super().pop_stats()
+        walk = (self.cmd.abs() > .05).any(1); stop = ((self.q < self.low + .05) | (self.q > self.high - .05)).any(1).float()
+        if s: s.update(stop_walk=stop[walk].mean().item(), stop_stand=stop[~walk].mean().item(), knee_walk=self.q[walk][:, KNEES].mean().item())
         if s: s.update(drift=self.drift.mean().item(), level=self.level.mean().item(), level_light=self.level[self.load.sum(1) < 13].mean().item(), level_heavy=self.level[self.load.sum(1) > 17].mean().item())
         return s

@@ -46,7 +46,7 @@ class GpuEnv:
                 f = u(*task.load_lb)*.45359237/w.body_mass[b] if task.load_lb else u(.85, 1.15); w.body_mass[b] *= f; w.body_inertia[b] *= f; w.body_pos[b] += u(-.03, .03, 3)
             w.dof_armature[6:] *= u(.6, 2.0); w.dof_frictionloss[6:] *= u(.3, 2.5)
             kp = np.r_[20*u(.85, 1.15, 12), np.full(na, 20.)]; kd = np.r_[2*u(.8, 1.2, 12), np.full(na, 1.)]
-            lim = np.r_[limit*u(.9, 1.0), np.full(na, 10.)]
+            lim = np.r_[limit*u(*task.strength), np.full(na, 10.)]
             w.actuator_gainprm[:, 0] = kp; w.actuator_biasprm[:, 1] = -kp; w.actuator_biasprm[:, 2] = -kd
             w.actuator_forcerange[:] = np.c_[-lim, lim]
             mujoco.mj_setConst(w, scratch)
@@ -64,6 +64,9 @@ class GpuEnv:
         for f in self.FIELDS:
             old = getattr(self.M, f); x = np.stack(vals[f])[pick].astype(np.float32)
             setattr(self.M, f, wp.array(x.reshape(n, old.shape[1], -1) if x.ndim > 2 else x, dtype=old.dtype, device=device))
+        a, b = rng.uniform(0, 2*np.pi, n), task.slope*np.sqrt(rng.uniform(0, 1, n))        # a sloping floor is the same as tilted gravity
+        self.down = torch.as_tensor(np.c_[np.sin(b)*np.cos(a), np.sin(b)*np.sin(a), -np.cos(b)], device=device, dtype=torch.float32)
+        if task.slope: self.M.opt.gravity = wp.array((9.81*self.down).cpu().numpy(), dtype=wp.vec3, device=device)
         self.D = mjw.put_data(m, d, nworld=n, nconmax=24 + 8*bool(na), njmax=130 + 60*bool(na))
         self.M.opt.warn_overflow &= ~mjw.OverflowType.LS_ITERATIONS      # rare and harmless; contact overflow still warns
         with wp.ScopedCapture() as c: mjw.step(self.M, self.D)

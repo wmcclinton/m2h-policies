@@ -12,5 +12,16 @@ One policy stands and walks with 5 to 10 lb on each shoulder, drifting encoders 
 Nearly all falls are in the push tests (0.4 to 0.8 m/s). With 10 lb per shoulder, `robust_memory` fell in 0 of 20 trials at
 0.2 m/s, 9 of 20 at 0.3 m/s and 17 of 20 at 0.4 m/s. Raising only its hip limit to 5 Nm gave 4 of 20 at 0.3 m/s.
 
+**Known problem: they lean on the ankle end stops.** While walking, and while standing afterwards, both ankles sit within 3 degrees of
+their -45 degree stop over 90% of the time, with the knees bent about 48 degrees. `legs_step` does the same, and these policies were
+trained from it. The stop carries weight for free in simulation, so ankle torques and walking results look better than they should, and
+on the robot it would load the joint's hard stop. Standing without walking first is not affected. The second round (`--task robust2`) trains against it.
+
+Videos, old against new, 12 robots per policy under the same conditions: [videos/robust](../videos/robust) (made by `bhl/film_robust.py`).
+
+On the robot, `python run_short_step.py --robot robust` selects `robust_memory`. The robot's own code ran it in rehearsal with simulated
+motors: 5+5 lb and 10+10 lb passed. One rehearsal with 5+10 lb and 4 degrees of calibration error on every joint fell. Over 30 random
+calibration errors per case (`bhl/harness_suite.py`), it fell in 2 of 240 uneven or heavy starts with that error; `legs_step` fell in 65.
+
 Test: `python bhl/robust_suite.py policies/robust_memory/policy.onnx`. Train: `bhl/queue_robust.sh`. The two memory runs continued from
 a 600-iteration run that is not in the repo; without it, use `--seed-policy policies/legs_step/policy.onnx --push-from 50 --push-ramp 300`.
