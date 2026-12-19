@@ -76,6 +76,7 @@ def main():
     p.add_argument("--ankle-stop", type=float, help="robust2: ankle pitch end stop in the training simulation [rad]")
     p.add_argument("--track-width", type=float, help="velocity error^2 scale; wider still rewards getting closer when far off")
     p.add_argument("--reset-std", type=float, help="exploration to start with when resuming")
+    p.add_argument("--easy", action="store_true", help="robust2: light weights, flat floor, good sensors and motors, no harness, faster commands; to learn a gait first")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
@@ -84,6 +85,7 @@ def main():
     for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
     if a.push is not None: job.push = a.push
     if a.width: job.width = a.width
+    if a.easy: job.load_lb, job.slope, job.strength, job.hang, job.enc0, job.enc_rate, job.imu0, job.vx, job.stand_fraction = (4.5, 6.), 1e-3, (.95, 1.), 0., .02, .0005, .015, (-.25, .45), .2
     if a.track_width: job.track_width = a.track_width
     if a.ankle_stop: job.ankle_stop = a.ankle_stop
     robust = a.task.startswith("robust"); teacher = Teacher(a.teacher).to(dev) if a.teacher else None

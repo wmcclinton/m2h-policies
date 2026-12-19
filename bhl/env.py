@@ -76,7 +76,7 @@ def task(name, **kw):
                          centred=1.0, square=1.0, feet_off=-5.0, narrow=-10.0, catch_step=2.0)
     if name == "robust2":                # second round: also sloping floors, weaker motors, harness starts, exact average speed
         t.push, t.load_lb, t.slope, t.strength, t.level_down, t.hang, t.tidy = 1., (4.5, 11.), .035, (.8, 1.), .08, .2, True
-        t.rewards.update(square=2.0, still=-.4, track_avg=-8.0, yaw_avg=-2.0, near_limit=-3.0)
+        t.rewards.update(square=2.0, still=-.4, track_avg=-8.0, yaw_avg=-2.0, near_limit=-3.0, progress=1.0)
     return t
 
 

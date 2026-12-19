@@ -206,7 +206,9 @@ class RobustEnv(GpuEnv):
             catch_step=((~con)*clip(fh, 0, .03)/.03).sum(1)*single*catch,
             centred=torch.exp(-(ex**2 + ey**2)/.03**2)*idle, square=torch.exp(-(gx**2 + gy**2)/.035**2)*idle,
             feet_off=(off + (gx**2 + gy**2 + 1e-8).sqrt()).clamp(max=.4)*idle,
-            narrow=clip(.11 - self.gap[:, 1], 0, .1), track_avg=slow[:, :2].sum(1).clamp(max=.4), yaw_avg=slow[:, 2].clamp(max=.5),
+            narrow=clip(.11 - self.gap[:, 1], 0, .1),
+            progress=((self.vel[:, :2]*c[:, :2]).sum(1)/(c[:, :2]**2).sum(1).clamp(min=.0025)).clamp(-1, 1)*(c[:, :2].norm(dim=1) > .05),     # share of the wanted speed reached
+            track_avg=slow[:, :2].sum(1).clamp(max=.4), yaw_avg=slow[:, 2].clamp(max=.5),
             near_limit=(clip(self.low + edge - self.q, 0, 1) + clip(self.q - self.high + edge, 0, 1)).sum(1))
         x = torch.stack([torch.nan_to_num(R[k]*w*DT, 0, 0, 0).clamp(-12, 5) for k, w in t.rewards.items()], 1)
         self.sums += x

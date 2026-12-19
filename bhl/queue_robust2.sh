@@ -14,8 +14,12 @@ train copy --iterations 150 --seed 1 --teacher policies/robust_memory_hip5/polic
 # The penalty alone (--end-stops -2 -12 600) did not get the ankles off their -45 degree stops. With the stop at -60 degrees, leaning on it holds nothing up.
 free="--ankle-stop -1.05 --end-stops -4 -4 1 --push-from -9999"
 train free --iterations 700 --seed 1 --lr 5e-5 --resume runs/robust2/copy/latest.pt $free
-# By then the ankles were off the stops, but it stood still when told to walk. Walking alone first: no pushes, reward for getting closer to the speed.
+# By then the ankles were off the stops, but it stood still when told to walk. 'walk' then stepped in place. Learning to walk in easy conditions, and
+# paying for progress in the wanted direction, worked: gait_a and gait_c (4096 robots).
 train walk --iterations 800 --seed 3 --lr 1e-4 --resume runs/robust2/free/latest.pt --ankle-stop -1.05 --end-stops -4 -4 1 --push-from 1000000 --track-width .05 --reset-std .35 --reward stuck=-8 air_time=6
-train full --iterations 5000 --seed 4 --lr 1e-4 --resume runs/robust2/walk/latest.pt $free --track-width .02
-train wide --iterations 4000 --seed 2 --lr 1e-4 --width .18 --resume runs/robust2/full/checkpoint_02000.pt $free      # feet 18 cm apart
+easy="--easy --envs 4096 --ankle-stop -1.05 --end-stops -4 -4 1 --push-from 1000000 --track-width .06 --lr 1e-4"
+train gait_a --iterations 250 --seed 5 --resume runs/robust2/walk/latest.pt $easy --reset-std .35 --reward stuck=-6 air_time=5 progress=0
+train gait_c --iterations 600 --seed 7 --resume runs/robust2/gait_a/latest.pt $easy --reset-std .4 --reward stuck=-6 air_time=5 progress=5
+train full --iterations 5000 --seed 8 --lr 1e-4 --resume runs/robust2/gait_c/latest.pt $free --track-width .02 --reward progress=3
+train wide --iterations 4000 --seed 2 --lr 1e-4 --width .18 --resume runs/robust2/full/checkpoint_02000.pt $free --track-width .02 --reward progress=3      # feet 18 cm apart
 echo "$(date '+%F %T') QUEUE FINISHED" >> runs/robust2/queue.txt
