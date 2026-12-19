@@ -31,7 +31,8 @@ class GpuEnv:
         torch.manual_seed(seed); rng = np.random.default_rng(seed); u = rng.uniform
         m = training_model(task.robot); self.na = na = m.nu - 12; self.nq, self.nv = m.nq, m.nv
         m.opt.iterations, m.opt.ls_iterations = 12, 30
-        aj = m.actuator_trnid[:, 0]
+        aj = m.actuator_trnid[:, 0]; real = m.jnt_range.copy()       # targets and penalties keep the robot's real limits
+        if task.ankle_stop: m.jnt_range[aj[[4, 10]], 0] = task.ankle_stop
         limit = np.full(12, task.torque); limit[self.ankles] = task.ankle
         if task.hip: limit[[0, 1, 2, 6, 7, 8]] = task.hip
         body = m.body("torso" if na else "base").id
@@ -76,7 +77,7 @@ class GpuEnv:
         self.qpos, self.qvel, self.ctrl = (wp.to_torch(x) for x in (self.D.qpos, self.D.qvel, self.D.ctrl))
         self.warm, self.sens = wp.to_torch(self.D.qacc_warmstart), wp.to_torch(self.D.sensordata)
         self.q_adr, self.v_adr, self.arm_q = ix(m.jnt_qposadr[aj[:12]]), ix(m.jnt_dofadr[aj[:12]]), ix(m.jnt_qposadr[aj[12:]])
-        self.low, self.high = g(m.jnt_range[aj[:12], 0]), g(m.jnt_range[aj[:12], 1])
+        self.low, self.high = g(real[aj[:12], 0]), g(real[aj[:12], 1])
         self.s = {k: slice(int(m.sensor(k).adr[0]), int(m.sensor(k).adr[0] + m.sensor(k).dim[0])) for k in
                   ("quat", "gyro", "linvel", "com", "touch_left", "touch_right", "footpos_left", "footpos_right", "footvel_left", "footvel_right")}
         self.q0, self.sens0, self.h0, self.foot_h0 = g(d.qpos), g(d.sensordata), float(d.subtree_com[1, 2]), float(d.geom_xpos[foot, 2])

@@ -10,3 +10,5 @@ __pycache__/
 *.log
 short_step_logs/
 /test_thor/
+videos/limits/
+videos/difficulty/

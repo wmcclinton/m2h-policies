@@ -1,0 +1,102 @@
+{
+ "1-weights": {
+  "OLD legs_step": {
+   "5 lb + 5 lb": 0,
+   "10 lb + 10 lb": 4,
+   "5 lb left + 10 lb right": 7,
+   "0 + 10 lb (never trained)": 28
+  },
+  "NEW robust_memory": {
+   "5 lb + 5 lb": 0,
+   "10 lb + 10 lb": 0,
+   "5 lb left + 10 lb right": 0,
+   "0 + 10 lb (never trained)": 7
+  },
+  "NEW robust_memory_hip5": {
+   "5 lb + 5 lb": 0,
+   "10 lb + 10 lb": 0,
+   "5 lb left + 10 lb right": 0,
+   "0 + 10 lb (never trained)": 7
+  }
+ },
+ "2-encoder-error": {
+  "OLD legs_step": {
+   "no encoder error": 0,
+   "up to 3 deg": 0,
+   "up to 6 deg": 10,
+   "up to 9 deg": 25
+  },
+  "NEW robust_memory": {
+   "no encoder error": 0,
+   "up to 3 deg": 0,
+   "up to 6 deg": 0,
+   "up to 9 deg": 11
+  },
+  "NEW robust_memory_hip5": {
+   "no encoder error": 0,
+   "up to 3 deg": 0,
+   "up to 6 deg": 0,
+   "up to 9 deg": 10
+  }
+ },
+ "3-imu-error": {
+  "OLD legs_step": {
+   "perfect mounting": 0,
+   "3 deg, 1.7 deg/s": 0,
+   "6 deg, 3.4 deg/s": 0,
+   "9 deg, 5.2 deg/s": 4
+  },
+  "NEW robust_memory": {
+   "perfect mounting": 0,
+   "3 deg, 1.7 deg/s": 0,
+   "6 deg, 3.4 deg/s": 0,
+   "9 deg, 5.2 deg/s": 0
+  },
+  "NEW robust_memory_hip5": {
+   "perfect mounting": 0,
+   "3 deg, 1.7 deg/s": 0,
+   "6 deg, 3.4 deg/s": 0,
+   "9 deg, 5.2 deg/s": 0
+  }
+ },
+ "4-shoves": {
+  "OLD legs_step": {
+   "0.2 m/s": 1,
+   "0.3 m/s": 9,
+   "0.4 m/s": 29,
+   "0.5 m/s": 30
+  },
+  "NEW robust_memory": {
+   "0.2 m/s": 0,
+   "0.3 m/s": 6,
+   "0.4 m/s": 26,
+   "0.5 m/s": 30
+  },
+  "NEW robust_memory_hip5": {
+   "0.2 m/s": 0,
+   "0.3 m/s": 3,
+   "0.4 m/s": 19,
+   "0.5 m/s": 29
+  }
+ },
+ "5-everything-at-once": {
+  "OLD legs_step": {
+   "MILD": 0,
+   "EXPECTED": 15,
+   "HARD": 29,
+   "EXTREME": 30
+  },
+  "NEW robust_memory": {
+   "MILD": 0,
+   "EXPECTED": 1,
+   "HARD": 20,
+   "EXTREME": 30
+  },
+  "NEW robust_memory_hip5": {
+   "MILD": 0,
+   "EXPECTED": 0,
+   "HARD": 20,
+   "EXTREME": 30
+  }
+ }
+}

@@ -21,18 +21,17 @@ Addresses and other private notes are in `runs/NOTES_LOCAL.md` on the PC (not in
 
 Progress table: `bash runs/tools/prog2.sh big`. Start other PC jobs with `bash runs/tools/bg.sh LOG COMMAND...` (detached, low priority).
 
-## Main open problem: the ankle end stops
+## Ankle end stops: status at 9:25 AM
 
-Every walking policy so far, `legs_step` included, walks with both ankles on their -45 degree stop over 90% of the time and stays there when it
-stands afterwards. `big` tries to train this away: the `near_limit` weight goes from -2 to -12 over iterations 0 to 600. At iteration 151 it had
-**not** started to work: `stop_walk` in `progress.csv`, the share of walking robots with a joint on a stop, was still 0.86. **Check it again at about
-iteration 600.** If it is still above roughly 0.5, stop the queue and change the approach. Ideas, none tried yet:
+Every policy up to round one walks with both ankles on their -45 degree stop over 90% of the time. `big`, with only a penalty, was stopped near iteration 520:
+79% of walking robots were still on a stop. `free` trains with the stop moved to -60 degrees, so leaning on it holds nothing up. At iteration 700 the ankles
+were off the real stop completely, but the policy stood still when told to walk at 0.1 or 0.2 m/s. The queue is now `walk` (800 iterations, no pushes, wider
+velocity reward, more exploration), then `full` (5000, pushes back), then `wide`. **After `walk`, check that it really walks** with `robust_suite.py`, not only `limits2.py`.
 
-- train with the ankle stop moved out of reach (for example -60 degrees), so that leaning on it gives no support, and keep the penalty from -38 degrees
-- start from a policy that does not have this gait, or train walking from scratch, instead of copying `robust_memory_hip5`
-- penalise knee bend beyond about 35 degrees while walking
+## Limits
 
-Measure finished policies with `runs/tools/limits2.py NAME=policy.onnx,HIP`.
+`bhl/film_limits.py` raises one factor every 8 s until the robots fall. Charts: [docs/limits](limits). Videos: `videos/limits` and `videos/difficulty` on
+the PC, not in git (150 MB). Weak points of round one: shoves and IMU jitter, where it is no better than `legs_step`.
 
 ## Next steps
 

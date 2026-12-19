@@ -73,6 +73,9 @@ def main():
     p.add_argument("--teacher", type=Path, help="policy to copy first, for a network of another size")
     p.add_argument("--copy", type=int, default=150, help="iterations spent copying the teacher"); p.add_argument("--width", type=float)
     p.add_argument("--end-stops", type=float, nargs=3, metavar=("FROM", "TO", "ITERATIONS"), help="change the near_limit weight gradually")
+    p.add_argument("--ankle-stop", type=float, help="robust2: ankle pitch end stop in the training simulation [rad]")
+    p.add_argument("--track-width", type=float, help="velocity error^2 scale; wider still rewards getting closer when far off")
+    p.add_argument("--reset-std", type=float, help="exploration to start with when resuming")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
@@ -81,6 +84,8 @@ def main():
     for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
     if a.push is not None: job.push = a.push
     if a.width: job.width = a.width
+    if a.track_width: job.track_width = a.track_width
+    if a.ankle_stop: job.ankle_stop = a.ankle_stop
     robust = a.task.startswith("robust"); teacher = Teacher(a.teacher).to(dev) if a.teacher else None
     if robust:
         from robust_env import RobustEnv
@@ -94,6 +99,7 @@ def main():
     if a.resume:
         k = torch.load(a.resume, map_location="cpu", weights_only=False)
         net.load_state_dict(k["net"]); norm.load_state_dict(k["norm"]); a.warmup = 0
+        if a.reset_std: net.log_std.data.fill_(float(np.log(a.reset_std)))
     net.to(dev); norm.to(dev)
     opt = torch.optim.Adam(net.parameters(), lr=a.lr); lr = a.lr
     a.out.mkdir(parents=True, exist_ok=True)
