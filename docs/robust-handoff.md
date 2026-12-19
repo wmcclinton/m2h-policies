@@ -35,7 +35,10 @@ Trials from there, in `runs/robust2/trial` (400 iterations, 4096 robots each):
 - `pushC`: more of `pushA`. `pushD`: the same with `--com-x -.042`, weight over the ankle joint instead of 2 cm behind the foot centre. Reason: forward
   pushes cause most falls, and two 3.5 Nm ankles can move the support only 3 to 4 cm from the ankle joint.
 
-Compare with `runs/tools/catch.py` (falls by push direction, use of the stop), then give the better settings a long run, then the wide stance.
+`pushD` only traded forward falls for backward ones. `long` (4000 iterations from `pushC`) is now `policies/robust_v2`. Running since 3:55 PM: `wide`, 18 cm stance,
+4 Nm knees, twice the ankle penalty. **The user wants minimal torque, above all on the ankles: never raise the limits.**
+
+Next: compare `wide` with `robust_v2`, film the better one to its limits, add its robot config (`history_length: 9`) and rehearse it while nothing else runs.
 
 ## Limits
 

@@ -1,5 +1,26 @@
 # Robust stand-and-walk policies (simulation only, none tested on the robot)
 
+## Second round: `robust_v2` (best so far)
+
+512-256-128 network, 10 frames of memory (450 inputs, `history_length: 9`), trained at 5 / 5 / 3.5 Nm (hip / knee / ankle) by `bhl/queue_robust2.sh` (`long`).
+It walks without touching the ankle end stops, knees bent about 13 degrees. Simulation only; not installed on or rehearsed for the robot yet.
+
+| Test | `robust_memory_hip5` | `robust_v2` |
+|---|---|---|
+| Walking with ankles at the stop | 91 to 95% of the time | 0% |
+| Bad sensors, standing and walking | 2 of 180 fell | 0 of 180 |
+| Harness start, up to 4 degrees calibration error | 9 of 450 | 0 of 450 |
+| Pushed 0.3 m/s, 10 lb per shoulder | 3 of 20 (using the stop) | 2 of 20 |
+| Pushed 0.4 m/s, 10 lb per shoulder | 15 of 20 (using the stop) | 18 of 20 |
+
+**Less torque:** with 4 Nm hips and knees and only 2.5 Nm ankles it still passed every standing and walking test without pushes, except 2 of 18 staggered starts.
+Push recovery is what extra torque buys: falls at 0.3 m/s were 18% at 5 / 5 / 3.5 Nm, 39% at 4 / 4 / 3.5 and 62% at 4 / 4 / 2.5.
+
+Weak points: forward pushes, 0.22 to 0.26 m/s when told 0.3, and walking sideways also turns it slightly. All results: [robust_v2/tests.txt](robust_v2/tests.txt).
+Push directions and use of the stop: `bhl/tools/catch.py`.
+
+## First round
+
 One policy stands and walks with 5 to 10 lb on each shoulder, drifting encoders and a noisy IMU. Each is iteration 3000 of its run.
 
 | Folder | Inputs | Hip / knee / ankle limit | Falls in 306 trials |
