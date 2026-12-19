@@ -1,0 +1,91 @@
+{
+ "task": {
+  "name": "robust",
+  "robot": "legs",
+  "torque": 4.0,
+  "ankle": 3.5,
+  "track_width": 0.012,
+  "vx": [
+   -0.15,
+   0.3
+  ],
+  "vy": [
+   -0.1,
+   0.1
+  ],
+  "wz": [
+   -0.3,
+   0.3
+  ],
+  "stand_fraction": 0.4,
+  "push": 0.8,
+  "max_delay": 10,
+  "episode": 20.0,
+  "arm_motion": 0.5,
+  "hip": null,
+  "load_lb": [
+   4.7,
+   10.5
+  ],
+  "history": 0,
+  "enc0": 0.07,
+  "enc_rate": 0.0025,
+  "enc_max": 0.12,
+  "imu0": 0.05,
+  "rewards": {
+   "track_lin": 3.0,
+   "track_yaw": 1.2,
+   "air_time": 4.0,
+   "swing_height": 0.4,
+   "both_feet": 0.6,
+   "termination": -10.0,
+   "lin_vel_z": -0.5,
+   "ang_vel_xy": -0.05,
+   "upright": -2.0,
+   "height": -20.0,
+   "action_rate": -0.03,
+   "torque": -0.002,
+   "saturation": -0.04,
+   "joint_acc": -1e-06,
+   "joint_vel": -0.001,
+   "target_limits": -8.0,
+   "slide": -0.15,
+   "hip": -0.2,
+   "ankle_roll": -0.2,
+   "still": -0.3,
+   "ankle_effort": -0.1,
+   "stuck": -4.0,
+   "knee_effort": -0.05,
+   "centred": 1.0,
+   "square": 1.0,
+   "feet_off": -5.0,
+   "narrow": -10.0,
+   "catch_step": 2.0
+  }
+ },
+ "args": {
+  "task": "robust",
+  "robot": "legs",
+  "ankle": "3.5",
+  "seed_policy": "policies/legs_step/policy.onnx",
+  "resume": "None",
+  "out": "runs/robust/plain",
+  "envs": "8192",
+  "iterations": "3000",
+  "steps": "24",
+  "threads": "8",
+  "torque": "4.0",
+  "std": "0.3",
+  "lr": "0.0003",
+  "seed": "1",
+  "warmup": "25",
+  "push_from": "50",
+  "gpu": "True",
+  "reward": "[]",
+  "push": "None",
+  "push_ramp": "300",
+  "hip": "None",
+  "history": "0",
+  "minutes": "1000000000.0"
+ }
+}
