@@ -33,16 +33,17 @@ class GpuEnv:
         m.opt.iterations, m.opt.ls_iterations = 12, 30
         aj = m.actuator_trnid[:, 0]
         limit = np.full(12, task.torque); limit[self.ankles] = task.ankle
+        if task.hip: limit[[0, 1, 2, 6, 7, 8]] = task.hip
         body = m.body("torso" if na else "base").id
         loads = [] if na else [m.body("weight_left").id, m.body("weight_right").id]
-        vals = {f: [] for f in self.FIELDS}; scratch = mujoco.MjData(m)
+        extra = dict(h0=[], load=[], mass=[]); vals = {f: [] for f in self.FIELDS}; scratch = mujoco.MjData(m)
         for _ in range(variants):
             w = copy.copy(m)
             w.geom_friction[:, 0] = u(.4, 1.2)
             s = 1 + (u(-.5, 1.5) if na else u(-.4, .8))/w.body_mass[body]
             w.body_mass[body] *= s; w.body_inertia[body] *= s; w.body_ipos[body] += u(-.02, .02, 3)
             for b in loads:                                  # 5 lb plates, loosely known mass and mounting point
-                f = u(.85, 1.15); w.body_mass[b] *= f; w.body_inertia[b] *= f; w.body_pos[b] += u(-.03, .03, 3)
+                f = u(*task.load_lb)*.45359237/w.body_mass[b] if task.load_lb else u(.85, 1.15); w.body_mass[b] *= f; w.body_inertia[b] *= f; w.body_pos[b] += u(-.03, .03, 3)
             w.dof_armature[6:] *= u(.6, 2.0); w.dof_frictionloss[6:] *= u(.3, 2.5)
             kp = np.r_[20*u(.85, 1.15, 12), np.full(na, 20.)]; kd = np.r_[2*u(.8, 1.2, 12), np.full(na, 1.)]
             lim = np.r_[limit*u(.9, 1.0), np.full(na, 10.)]
@@ -50,6 +51,10 @@ class GpuEnv:
             w.actuator_forcerange[:] = np.c_[-lim, lim]
             mujoco.mj_setConst(w, scratch)
             for f in self.FIELDS: vals[f].append(np.array(getattr(w, f)))
+            scratch.qpos[:] = m.qpos0; scratch.qpos[m.jnt_qposadr[aj[:12]]] = LEG_DEFAULT; mujoco.mj_forward(w, scratch)
+            feet = [scratch.geom_xpos[m.geom(f"foot_{k}").id, 2] for k in ("left", "right")]
+            extra["h0"].append(scratch.subtree_com[1, 2] - np.mean(feet)); extra["mass"].append(w.body_mass.sum())
+            extra["load"].append([w.body_mass[b]/.45359237 for b in loads])
         m.actuator_biastype[:] = mujoco.mjtBias.mjBIAS_AFFINE; m.actuator_forcelimited[:] = 1
         d = mujoco.MjData(m); d.qpos[m.jnt_qposadr[aj[:12]]] = LEG_DEFAULT; d.qpos[m.jnt_qposadr[aj[12:]]] = ARM_POSE[:na]
         mujoco.mj_forward(m, d); foot = m.geom("foot_left").id
@@ -81,8 +86,11 @@ class GpuEnv:
         i = lambda: torch.zeros(n, device=device, dtype=torch.long)
         self.delay, self.step_n, self.push_at, self.moves = i(), i(), i(), i().bool()
         self.max_steps = int(task.episode/DT); self.push_scale = 1.; self.done_stats = []
+        self.setup(m, d, pick, extra)
         self._reset(torch.ones(n, device=device, dtype=torch.bool))
         self.step_n[:] = torch.randint(0, self.max_steps//2, (n,), device=device)
+
+    def setup(self, m, d, pick, extra): pass                  # for robust_env.RobustEnv
 
     def u(self, lo, hi, *k): return lo + (hi - lo)*torch.rand(self.N, *k, device=self.dev)
 

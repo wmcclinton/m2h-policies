@@ -26,17 +26,20 @@ def load_actor(net, path):
     import onnx
     from onnx import numpy_helper
     weights = {i.name: torch.tensor(numpy_helper.to_array(i).copy()) for i in onnx.load(str(path)).graph.initializer}
-    net.actor.load_state_dict({k.removeprefix("actor."): v for k, v in weights.items()})
+    weights = {k.removeprefix("actor."): v for k, v in weights.items()}; have, want = weights["0.weight"], net.actor[0].weight
+    if have.shape != want.shape:                          # a policy with memory: start by ignoring the older frames
+        wide = torch.zeros_like(want); wide[:, -have.shape[1]:] = have; weights["0.weight"] = wide
+    net.actor.load_state_dict(weights)
 
 
 def export(net, path):
-    torch.onnx.export(net.actor, (torch.zeros(1, 45),), str(path), input_names=["obs"], output_names=["actions"],
+    torch.onnx.export(net.actor, (torch.zeros(1, net.actor[0].in_features),), str(path), input_names=["obs"], output_names=["actions"],
                       opset_version=17, dynamo=False)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--task", choices=("step", "walk", "stand"), default="step")
+    p.add_argument("--task", choices=("step", "walk", "stand", "robust"), default="step")
     p.add_argument("--robot", choices=("legs", "hybrid"), default="legs"); p.add_argument("--ankle", type=float, default=3.5)
     p.add_argument("--seed-policy", type=Path); p.add_argument("--resume", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -48,19 +51,24 @@ def main():
     p.add_argument("--push-from", type=int, default=200, help="iteration at which pushes start; full strength 400 later")
     p.add_argument("--gpu", action="store_true", help="simulate on the GPU with MuJoCo Warp")
     p.add_argument("--reward", nargs="*", default=[], help="override weights, e.g. ankle_effort=-.1")
-    p.add_argument("--push", type=float)
+    p.add_argument("--push", type=float); p.add_argument("--push-ramp", type=int, default=400)
+    p.add_argument("--hip", type=float, help="hip torque limit if different from --torque")
+    p.add_argument("--history", type=int, default=0, help="robust task: extra past frames the policy sees")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    job = task(a.task, robot=a.robot, torque=a.torque, ankle=a.ankle)
+    job = task(a.task, robot=a.robot, torque=a.torque, ankle=a.ankle, hip=a.hip, history=a.history)
     for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
     if a.push is not None: job.push = a.push
-    if a.gpu:
+    if a.task == "robust":
+        from robust_env import RobustEnv
+        env = RobustEnv(job, a.envs, a.seed)
+    elif a.gpu:
         from gpu_env import GpuEnv
         env = GpuEnv(job, a.envs, a.seed)
     else: env = HybridEnv(job, a.envs, a.seed, a.threads)
-    net = ActorCritic(45, env.critic_dim, 12, HIDDEN, a.std); norm = RunningNorm(env.critic_dim)
+    net = ActorCritic(env.obs_dim, env.critic_dim, 12, HIDDEN, a.std); norm = RunningNorm(env.critic_dim)
     if a.seed_policy: load_actor(net, a.seed_policy)
     if a.resume:
         k = torch.load(a.resume, map_location="cpu", weights_only=False)
@@ -73,12 +81,12 @@ def main():
     obs, cob = map(tt, env.observe()); start = time.time(); writer = None; log = open(a.out/"progress.csv", "w", newline="")
     gamma, lam = .99, .95
     for it in range(a.iterations):
-        t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/400)); B = {k: [] for k in "o c a lp v r d mu sd".split()}
+        t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/a.push_ramp)); B = {k: [] for k in "o c a lp v r d mu sd".split()}
         for _ in range(T):
             norm.update(cob); c = norm(cob)
             act, lp, mu, sd = net.act(obs)
             with torch.no_grad(): v = net.value(c)
-            o2, c2, r, fell, over, final = env.step(act if a.gpu else act.cpu().numpy())
+            o2, c2, r, fell, over, final = env.step(act if a.gpu or a.task == "robust" else act.cpu().numpy())
             r = tt(r)
             if over.any():
                 with torch.no_grad(): r = r + gamma*tt(over)*net.value(norm(tt(final)))
@@ -100,7 +108,7 @@ def main():
                 if actor:
                     ratio = torch.exp(lp - F["lp"][i])
                     sur = -torch.min(ratio*adv[i], ratio.clamp(.8, 1.2)*adv[i]).mean()
-                    sym = ((net.actor(mirror_obs(F["o"][i])) - mirror_act(mu).detach())**2).mean()
+                    sym = ((net.actor(mirror_obs(F["o"][i].unflatten(1, (-1, 45))).flatten(1)) - mirror_act(mu).detach())**2).mean()
                     loss = loss + sur - .003*ent.mean() + .2*sym
                 opt.zero_grad(); loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step()
@@ -125,7 +133,7 @@ def main():
         last = it + 1 == a.iterations or el > a.minutes
         if it % 50 == 49 or last:
             torch.save(dict(net=net.state_dict(), norm=norm.state_dict(), it=it + 1), a.out/"latest.pt")
-            cpu = ActorCritic(45, env.critic_dim, 12, HIDDEN); cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
+            cpu = ActorCritic(env.obs_dim, env.critic_dim, 12, HIDDEN); cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
             export(cpu, a.out/f"policy_{it+1:04d}.onnx")
         if last: break
     print("done", flush=True)

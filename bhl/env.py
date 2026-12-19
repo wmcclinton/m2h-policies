@@ -44,6 +44,13 @@ class Task:
     max_delay: int = 10                  # physics steps of 4 ms
     episode: float = 20.0
     arm_motion: float = .5               # fraction of worlds whose arms move
+    hip: float | None = None             # hip limit [Nm] if different from the knees
+    load_lb: tuple | None = None         # weight on each shoulder [lb], drawn separately; None: the 5 lb plates +-15%
+    history: int = 0                     # extra past frames given to the policy
+    enc0: float = .07                    # robust task only: encoder error at the start [rad]
+    enc_rate: float = .004               # its drift [rad/s]
+    enc_max: float = .12
+    imu0: float = .05                    # IMU mounting error [rad]
     rewards: dict = field(default_factory=lambda: dict(REWARDS))
 
 
@@ -54,6 +61,12 @@ def task(name, **kw):
     if name == "step":                   # stand, and take short slow steps when told to move
         t.vx, t.vy, t.wz, t.stand_fraction, t.push, t.track_width = (-.12, .25), (-.1, .1), (-.3, .3), .3, .35, .02
         t.rewards.update(air_time=4.0, swing_height=.4, both_feet=1.0, still=-.8, ankle_effort=-.03, stuck=-2.0)
+    if name == "robust":                 # robust_env.py: one policy that stands and walks with drifting sensors
+        t.vx, t.vy, t.wz, t.stand_fraction, t.push, t.track_width = (-.15, .3), (-.1, .1), (-.3, .3), .45, .8, .03
+        t.load_lb = (4.7, 10.5)
+        t.rewards.update(air_time=4.0, swing_height=.4, both_feet=.6, still=-.3, stuck=-2.0, hip=-.2, action_rate=-.03,
+                         ankle_effort=-.1, target_limits=-8.0, termination=-10.0, knee_effort=-.05,
+                         centred=1.0, square=1.0, feet_off=-3.0, narrow=-10.0)
     return t
 
 
