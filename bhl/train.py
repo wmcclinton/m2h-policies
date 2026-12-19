@@ -77,6 +77,11 @@ def main():
     p.add_argument("--track-width", type=float, help="velocity error^2 scale; wider still rewards getting closer when far off")
     p.add_argument("--reset-std", type=float, help="exploration to start with when resuming")
     p.add_argument("--easy", action="store_true", help="robust2: light weights, flat floor, good sensors and motors, no harness, faster commands; to learn a gait first")
+    p.add_argument("--level-down", type=float, help="robust: how much easier the pushes get after a fall; smaller keeps them harder")
+    p.add_argument("--com-x", type=float, help="robust: where the weight should stand, ahead of the foot centre [m]")
+    p.add_argument("--level-start", type=float, help="robust: push level of every robot at the start")
+    p.add_argument("--guide", type=Path, help="robust: policy to imitate for 1.6 s after a push while standing")
+    p.add_argument("--guide-weight", type=float, nargs=2, default=(1., 600), metavar=("WEIGHT", "ITERATIONS"), help="fades to zero over ITERATIONS")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
@@ -88,10 +93,14 @@ def main():
     if a.easy: job.load_lb, job.slope, job.strength, job.hang, job.enc0, job.enc_rate, job.imu0, job.vx, job.stand_fraction = (4.5, 6.), 1e-3, (.95, 1.), 0., .02, .0005, .015, (-.25, .45), .2
     if a.track_width: job.track_width = a.track_width
     if a.ankle_stop: job.ankle_stop = a.ankle_stop
+    if a.com_x is not None: job.com_x = a.com_x
+    if a.level_down: job.level_down = a.level_down
+    guide = Teacher(a.guide).to(dev) if a.guide else None
     robust = a.task.startswith("robust"); teacher = Teacher(a.teacher).to(dev) if a.teacher else None
     if robust:
         from robust_env import RobustEnv
         env = RobustEnv(job, a.envs, a.seed)
+        if a.level_start: env.level[:] = a.level_start
     elif a.gpu:
         from gpu_env import GpuEnv
         env = GpuEnv(job, a.envs, a.seed)
@@ -111,16 +120,16 @@ def main():
     gamma, lam = .99, .95
     for it in range(a.iterations):
         if a.end_stops: f, g, n = a.end_stops; env.t.rewards["near_limit"] = f + (g - f)*min(1., it/n)
-        t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/a.push_ramp)); B = {k: [] for k in "o c a lp v r d mu sd".split()}
+        t0 = time.time(); env.push_scale = min(1., max(0., (it - a.push_from)/a.push_ramp)); B = {k: [] for k in "o c a lp v r d mu sd g".split()}
         for _ in range(T):
-            norm.update(cob); c = norm(cob)
+            norm.update(cob); c = norm(cob); caught = ((env.since < 40) & ~(env.cmd.abs() > .05).any(1)).float() if guide else torch.zeros(N, device=dev)
             act, lp, mu, sd = net.act(obs)
             with torch.no_grad(): v = net.value(c)
             o2, c2, r, fell, over, final = env.step(act if a.gpu or robust else act.cpu().numpy())
             r = tt(r)
             if over.any():
                 with torch.no_grad(): r = r + gamma*tt(over)*net.value(norm(tt(final)))
-            for k, x in zip(B, (obs, c, act, lp, v, r, tt(fell | over), mu, sd)): B[k].append(x)
+            for k, x in zip(B, (obs, c, act, lp, v, r, tt(fell | over), mu, sd, caught)): B[k].append(x)
             obs, cob = tt(o2), tt(c2)
         B = {k: torch.stack(x) for k, x in B.items()}; sim = time.time() - t0
         with torch.no_grad():
@@ -143,6 +152,8 @@ def main():
                     sur = -torch.min(ratio*adv[i], ratio.clamp(.8, 1.2)*adv[i]).mean()
                     sym = ((net.actor(mirror_obs(F["o"][i].unflatten(1, (-1, 45))).flatten(1)) - mirror_act(mu).detach())**2).mean()
                     loss = loss + sur - .003*ent.mean() + .2*sym
+                    if guide and it < a.guide_weight[1]:
+                        loss = loss + a.guide_weight[0]*(1 - it/a.guide_weight[1])*(((mu - guide(F["o"][i]))**2).mean(1)*F["g"][i]).sum()/F["g"][i].sum().clamp(min=1)
                 opt.zero_grad(); loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step()
                 with torch.no_grad():

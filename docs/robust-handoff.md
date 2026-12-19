@@ -21,12 +21,21 @@ Addresses and other private notes are in `runs/NOTES_LOCAL.md` on the PC (not in
 
 Progress table: `bash runs/tools/prog2.sh big`. Start other PC jobs with `bash runs/tools/bg.sh LOG COMMAND...` (detached, low priority).
 
-## Ankle end stops: status at 9:25 AM
+## Ankle end stops and pushes: status on Dec 19, 12:35 PM
 
-Every policy up to round one walks with both ankles on their -45 degree stop over 90% of the time. `big`, with only a penalty, was stopped near iteration 520:
-79% of walking robots were still on a stop. `free` trains with the stop moved to -60 degrees, so leaning on it holds nothing up. At iteration 700 the ankles
-were off the real stop completely, but the policy stood still when told to walk at 0.1 or 0.2 m/s. The queue is now `walk` (800 iterations, no pushes, wider
-velocity reward, more exploration), then `full` (5000, pushes back), then `wide`. **After `walk`, check that it really walks** with `robust_suite.py`, not only `limits2.py`.
+Every policy up to round one walks with both ankles on their -45 degree stop over 90% of the time. They also use it to survive pushes while standing: with the
+stop at -60 degrees, round one's best policy falls in 68% instead of 21% of 0.4 m/s pushes with light weights.
+
+Round two trains with the stop at -60 degrees. `gait_a` and `gait_c` (easy conditions, reward for progress) gave a walk that never touches the real stop, with
+knees bent about 13 to 18 degrees. `full` added the hard conditions and kept that walk, but push recovery stalled and it was stopped at iteration 2150.
+Trials from there, in `runs/robust2/trial` (400 iterations, 4096 robots each):
+
+- `pushA`: `--level-down .03 --reset-std .3 --reward catch_step=4`. Slightly better. Without the stop's help it already beats round one.
+- `pushB`: also imitates round one after pushes. Worse.
+- `pushC`: more of `pushA`. `pushD`: the same with `--com-x -.042`, weight over the ankle joint instead of 2 cm behind the foot centre. Reason: forward
+  pushes cause most falls, and two 3.5 Nm ankles can move the support only 3 to 4 cm from the ankle joint.
+
+Compare with `runs/tools/catch.py` (falls by push direction, use of the stop), then give the better settings a long run, then the wide stance.
 
 ## Limits
 

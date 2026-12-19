@@ -21,14 +21,13 @@ from env import DT, LEG_DEFAULT, SUB
 from gpu_env import GpuEnv, rot_inv
 
 LB = .45359237
-COM_X = -.02                        # standing target: weight 2 cm behind the foot centre (just ahead of the ankle)
 HIPS, KNEES = [0, 1, 2, 6, 7, 8], [3, 9]
 
 
 def sole(m, d, g): return d.geom_xpos[g, 2] - np.abs(d.geom_xmat[g].reshape(3, 3)[2]) @ m.geom_size[g]
 
 
-def stance_bank(m, q_adr, rng, n=1500):
+def stance_bank(m, q_adr, rng, com_x, n=1500):
     """Standing poses with the feet apart, staggered or turned; both soles within 1 cm of the floor."""
     d = mujoco.MjData(m); feet = [m.geom("foot_left").id, m.geom("foot_right").id]; out = []
     while len(out) < n:
@@ -41,7 +40,7 @@ def stance_bank(m, q_adr, rng, n=1500):
         h = [sole(m, d, g) for g in feet]
         if abs(h[0] - h[1]) > .006: continue
         mujoco.mj_comPos(m, d); L, R = (d.geom_xpos[g, :2] for g in feet); mid, gap = d.subtree_com[1, :2] - (L + R)/2, L - R
-        if abs(mid[0] - COM_X) > .025 or abs(mid[1]) > .02 or abs(gap[0]) > .12 or not .09 < gap[1] < .24: continue   # must be recoverable
+        if abs(mid[0] - com_x) > .025 or abs(mid[1]) > .02 or abs(gap[0]) > .12 or not .09 < gap[1] < .24: continue   # must be recoverable
         d.qpos[2] = -min(h) + .003; out.append(d.qpos.copy())
     return np.array(out)
 
@@ -61,7 +60,7 @@ class RobustEnv(GpuEnv):
         self.since, self.held = torch.zeros(N, device=dev, dtype=torch.long), torch.zeros(N, device=dev, dtype=torch.long)
         self.avg, self.old_cmd, self.hold = z(3), z(3), z(7); self.hold_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.base = m.body("base").id; self.xfrc = wp.to_torch(self.D.xfrc_applied)
-        self.bank = g(stance_bank(m, m.jnt_qposadr[m.actuator_trnid[:, 0][:12]], np.random.default_rng(0)))
+        self.bank = g(stance_bank(m, m.jnt_qposadr[m.actuator_trnid[:, 0][:12]], np.random.default_rng(0), t.com_x))
 
     def _reset(self, mask):
         if not mask.any(): return
@@ -180,7 +179,7 @@ class RobustEnv(GpuEnv):
         tau = 20*(self.target - self.q - self.q_bias) - 2*self.qd
         acc = (self.qd - self.qd_prev)/DT; self.qd_prev.copy_(self.qd); dq = self.q - self.default
         aim = self.mid + self.vel[:, :2]*(self.h0/9.81).sqrt()         # where the body is heading: the feet belong under that point
-        ex, ey, gx, gy = aim[:, 0] - COM_X, aim[:, 1], self.gap[:, 0], self.gap[:, 1] - t.width
+        ex, ey, gx, gy = aim[:, 0] - t.com_x, aim[:, 1], self.gap[:, 0], self.gap[:, 1] - t.width
         off = (ex**2 + ey**2 + 1e-8).sqrt(); catch = idle & (off > .06); settled = idle & ~catch    # off balance: step, do not stand
         if t.tidy: settled = settled & ((gx**2 + gy**2).sqrt() < .04)  # feet apart: stepping to tidy them up costs nothing
         same = (c == self.old_cmd).all(1); self.held = torch.where(same, self.held + 1, 0); self.old_cmd.copy_(c)

@@ -15,7 +15,9 @@ Nearly all falls are in the push tests (0.4 to 0.8 m/s). With 10 lb per shoulder
 **Known problem: they lean on the ankle end stops.** While walking, and while standing afterwards, both ankles sit within 3 degrees of
 their -45 degree stop over 90% of the time, with the knees bent about 48 degrees. `legs_step` does the same, and these policies were
 trained from it. The stop carries weight for free in simulation, so ankle torques and walking results look better than they should, and
-on the robot it would load the joint's hard stop. Standing without walking first is not affected. The second round (`--task robust2`) trains against it.
+on the robot it would load the joint's hard stop. Quiet standing is not affected, but
+**push recovery is**: with the stop moved to -60 degrees, `robust_memory_hip5` falls in 68% instead of 21% of standing 0.4 m/s pushes
+(training simulation, under 13 lb in total), and nearly always when pushed forward. Read the push results above and in the videos with that in mind. The second round (`--task robust2`) trains against it.
 
 Videos, old against new, 12 robots per policy under the same conditions: [videos/robust](../videos/robust) (made by `bhl/film_robust.py`).
 
