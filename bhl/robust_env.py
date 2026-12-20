@@ -10,8 +10,10 @@ What it adds to gpu_env.GpuEnv (legs model only):
     once made nearly every episode end in a fall, and the policy stopped stepping
   - harder pushes: sudden velocity changes, and 0.12-0.4 s shoves on the trunk with the same total impulse
   - episodes often start in a staggered stance, and standing pays for bringing the feet back side by side under the weight
-  - with t.noise: every robot gets its own mix of jitter (encoders up to 4 degrees, tilt up to 4), spikes, IMU and leg-bus dropouts of up to
-    0.3 s, a delayed tilt reading and a gyro that reads 25% too fast or too slow. 40% of the episodes keep the normal small noise
+  - with t.noise: every robot gets its own mix of jitter (encoders up to 5 degrees, tilt up to 5; each problem in half of the robots), spikes, IMU and leg-bus dropouts of up to
+    0.3 s, a delayed tilt reading and a gyro that reads 25% too fast or too slow. 40% of the episodes keep the normal small noise.
+    Noise has its own level per robot (rough), changed only by noisy episodes; push and drift levels change only in the others.
+    clean() gives the same observation with the normal small noise, for a guide policy to act on (train.py --guide-clean)
   - optional short memory: the last `history` frames, oldest first, as RlController on the robot already stacks them
 """
 import mujoco
@@ -62,13 +64,16 @@ class RobustEnv(GpuEnv):
         self.since, self.held = torch.zeros(N, device=dev, dtype=torch.long), torch.zeros(N, device=dev, dtype=torch.long)
         self.avg, self.old_cmd, self.hold = z(3), z(3), z(7); self.hold_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.sev, self.gain, self.lag, self.tilt_lp, self.old_enc, self.drop = z(6), torch.ones(N, 1, device=dev), z(1), z(3), z(24), z(3)
+        self.rough, self.noisy, self.cbuf, self.cframe = torch.full((N,), .4, device=dev), torch.zeros(N, dtype=torch.bool, device=dev), z(self.H, 45), z(45)
         self.base = m.body("base").id; self.xfrc = wp.to_torch(self.D.xfrc_applied)
         self.bank = g(stance_bank(m, m.jnt_qposadr[m.actuator_trnid[:, 0][:12]], np.random.default_rng(0), t.com_x))
 
     def _reset(self, mask):
         if not mask.any(): return
         super()._reset(mask)
-        t, N = self.t, self.N; s = self.drift[:, None]; self.since.masked_fill_(mask, 10**6)
+        t, N = self.t, self.N
+        if t.noise: self.noisy = torch.where(mask, self.u(0, 1) < .6, self.noisy)
+        s = (self.drift*torch.where(self.noisy, .7, 1.))[:, None]; self.since.masked_fill_(mask, 10**6)
         put = lambda old, new: old.copy_(torch.where(mask.view(-1, *[1]*(old.dim() - 1)), new, old))
         # Start nearly still: heavy robots that began tipping were lost whatever the policy did, and hid what the pushes taught.
         calm = self.q0.repeat(N, 1); calm[:, self.q_adr] += self.u(-.04, .04, 12); calm[:, 4:6] = self.u(-.01, .01, 2); calm[:, 2] += .003
@@ -86,8 +91,8 @@ class RobustEnv(GpuEnv):
         put(self.target, start)
         put(self.mount, s*self.u(-t.imu0, t.imu0, 3)); put(self.gyro_bias, self.u(-.04, .04, 3))
         if t.noise:                                                   # severities: encoder, joint speed, gyro, tilt, spikes, dropouts
-            put(self.sev, t.noise*self.u(0, 1, 6)*(self.u(0, 1) < .6)[:, None]); put(self.gain, 1 + t.noise*self.u(-.25, .25, 1))
-            put(self.lag, t.noise*self.u(0, .8, 1)*(self.u(0, 1) < .5)[:, None])
+            put(self.sev, t.noise*self.u(0, 1, 6)*(self.u(0, 1, 6) < .5)*(self.noisy*self.rough)[:, None]); put(self.gain, 1 + t.noise*self.u(-.25, .25, 1))
+            put(self.lag, t.noise*self.u(0, .8, 1)*(self.noisy*(self.u(0, 1) < .6))[:, None])
             for x in (self.tilt_lp, self.old_enc, self.drop): put(x, torch.zeros_like(x))
         for x in (self.avg, self.held, self.imu_walk, self.force, self.force_left, self.old_imu): put(x, torch.zeros_like(x))
 
@@ -109,6 +114,7 @@ class RobustEnv(GpuEnv):
             spike = torch.rand_like(dq) < .01*self.sev[:, 4:5]; enc[:, :12] += spike*self.u(-.35, .35, 12)
             frozen = (self.drop[:, 1:] > 0).repeat_interleave(6, 1).repeat(1, 2) & (self.old_enc.abs().sum(1, keepdim=True) > 0)     # a leg's bus goes quiet
             self.old_enc = enc = torch.where(frozen, self.old_enc, enc)
+            self.cframe = torch.cat([self.cmd, n(X(self.gyro) + self.gyro_bias, .1), n(X(self.grav), .02), n(dq + self.q_bias, .006), n(self.qd, .5), self.act], 1).clamp(-100, 100)
         frame = torch.cat([self.cmd, imu, enc, self.act], 1)
         critic = torch.cat([self.cmd, self.gyro, self.grav, dq, self.qd, self.act, self.vel, self.contact.float(), self.air,
                             (self.com[:, 2:] - self.h0)*5, torch.zeros_like(self.arm), tilt*10, self.q_bias*10, self.load/5 - 1.5,
@@ -119,7 +125,9 @@ class RobustEnv(GpuEnv):
     def _noise(self):
         """Standard deviations: joint angle, joint speed, gyro, gravity direction."""
         s = self.sev[:, :4, None].unbind(1)
-        return .006 + .064*s[0]**2, .5 + 1.5*s[1]**2, .1 + .35*s[2]**2, .02 + .05*s[3]**2
+        return .006 + .09*s[0], .5 + 2*s[1], .1 + .45*s[2], .02 + .08*s[3]
+
+    def clean(self): return torch.cat([self.cbuf.reshape(self.N, -1), self.cframe], 1)
 
     def stack(self): return torch.cat([self.hbuf.reshape(self.N, -1), self.frame], 1) if self.H else self.frame
 
@@ -132,7 +140,7 @@ class RobustEnv(GpuEnv):
         self.mid, self.gap = turn(self.com[:, :2] + self.h0*self.down[:, :2] - (L + R)/2), turn(L - R)
 
     def _pushes(self):
-        t = self.t; due = self.step_n == self.push_at; P = self.level*self.push_scale*t.push
+        t = self.t; due = self.step_n == self.push_at; P = self.level*self.push_scale*t.push*torch.where(self.noisy, .7, 1.)
         a, size, kind = self.u(0, 2*np.pi), P*self.u(.3, 1.2), self.u(0, 1)
         self.since = torch.where(due, 0, self.since + 1)
         dv = torch.stack([torch.cos(a), torch.sin(a)], 1)*size[:, None]
@@ -155,6 +163,7 @@ class RobustEnv(GpuEnv):
     def step(self, action):
         t = self.t
         if self.H: self.hbuf = torch.cat([self.hbuf[:, 1:], self.frame[:, None]], 1)
+        if t.noise: self.cbuf = torch.cat([self.cbuf[:, 1:], self.cframe[:, None]], 1)
         self.prev.copy_(self.act); self.act.copy_(action.clamp(-12, 12))
         wanted = self.default + .25*self.act; new = torch.maximum(torch.minimum(wanted, self.high), self.low)
         slip = (torch.rand_like(self.q_bias) < 2e-4)*self.u(-.035, .035, 12)*self.drift[:, None]
@@ -180,15 +189,17 @@ class RobustEnv(GpuEnv):
         if done.any():
             self.done_stats.append(torch.cat([self.ret[done, None], self.step_n[done, None]*DT, fell[done, None].float(), self.sums[done]], 1))
             pushed = self.since < 75                                  # fell within 3 s of a push: too hard. Other falls: too much drift
-            self.level = (self.level + .04*over - t.level_down*(fell & pushed)).clamp(.1, 1)
-            self.drift = (self.drift + .03*over - .04*(fell & ~pushed)).clamp(.2, 1)
-            keep = self.frame, self.old_imu, self.tilt_lp, self.old_enc
+            calm = ~self.noisy; self.rough = (self.rough + self.noisy*(.03*over - .025*fell)).clamp(.2, 1)
+            self.level = (self.level + calm*(.04*over - t.level_down*(fell & pushed))).clamp(.1, 1)
+            self.drift = (self.drift + calm*(.03*over - .04*(fell & ~pushed))).clamp(.2, 1)
+            keep = self.frame, self.old_imu, self.tilt_lp, self.old_enc, self.cframe
             self._reset(done); _, c = self.observe(); m = done[:, None]
             self.frame = torch.where(m, self.frame, keep[0]); self.old_imu = torch.where(m, self.old_imu, keep[1])
-            self.tilt_lp = torch.where(m, self.tilt_lp, keep[2]); self.old_enc = torch.where(m, self.old_enc, keep[3])
+            self.tilt_lp = torch.where(m, self.tilt_lp, keep[2]); self.old_enc = torch.where(m, self.old_enc, keep[3]); self.cframe = torch.where(m, self.cframe, keep[4])
             if self.H:                                                # on the robot the memory is already full of still frames
                 past = self.frame[:, None].repeat(1, self.H, 1); past[:, :, 33:] = .6*torch.randn_like(past[:, :, 33:])
                 past = past*(self.u(0, 1) < .7)[:, None, None]; self.hbuf = torch.where(done[:, None, None], past, self.hbuf)
+                if t.noise: self.cbuf = torch.where(done[:, None, None], past, self.cbuf)
             obs, critic = self.stack(), torch.where(m, c, critic)
         return obs, critic, r, fell, over, final
 
@@ -240,5 +251,5 @@ class RobustEnv(GpuEnv):
         s = super().pop_stats()
         walk = (self.cmd.abs() > .05).any(1); stop = ((self.q < self.low + .05) | (self.q > self.high - .05)).any(1).float()
         if s: s.update(stop_walk=stop[walk].mean().item(), stop_stand=stop[~walk].mean().item(), knee_walk=self.q[walk][:, KNEES].mean().item())
-        if s: s.update(drift=self.drift.mean().item(), level=self.level.mean().item(), level_light=self.level[self.load.sum(1) < 13].mean().item(), level_heavy=self.level[self.load.sum(1) > 17].mean().item())
+        if s: s.update(rough=self.rough.mean().item(), drift=self.drift.mean().item(), level=self.level.mean().item(), level_light=self.level[self.load.sum(1) < 13].mean().item(), level_heavy=self.level[self.load.sum(1) > 17].mean().item())
         return s

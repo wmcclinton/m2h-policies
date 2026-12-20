@@ -11,5 +11,10 @@ train() {
   else echo "$(date '+%F %T') FAILED $name" >> runs/robust3/queue.txt; fi
 }
 # Calmer motor targets (action_rate) make the policy average its ten readings instead of chasing the jitter.
-train noisy --iterations 3000 --seed 31 --lr 1e-4 --noise 1 --resume policies/robust_wide/checkpoint.pt --reset-std .25 --level-start .25 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
+train noisy --iterations 650 --seed 31 --lr 1e-4 --noise 1 --resume policies/robust_wide/checkpoint.pt --reset-std .25 --level-start .25 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
+# 'noisy' stalled: falls from noise also lowered the calibration-error level. Now each has its own level, and the policy imitates what robust_wide would do
+# with normal sensors while it sees the bad ones.
+train filter --iterations 650 --seed 32 --lr 1e-4 --noise 1 --resume runs/robust3/noisy/latest.pt --reset-std .22 --level-start .25 --guide policies/robust_wide/policy.onnx --guide-clean --guide-weight 1 2500 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
+# At this noise level 'filter' saw at most 0.6 degrees of encoder jitter. From here jitter grows in proportion to the level, and each robot has half of the problems.
+train filter2 --iterations 3500 --seed 33 --lr 1e-4 --noise 1 --resume runs/robust3/filter/latest.pt --level-start .25 --guide policies/robust_wide/policy.onnx --guide-clean --guide-weight 1 3000 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
 echo "$(date '+%F %T') QUEUE FINISHED" >> runs/robust3/queue.txt
