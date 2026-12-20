@@ -46,6 +46,7 @@ class Task:
     arm_motion: float = .5               # fraction of worlds whose arms move
     hip: float | None = None             # hip limit [Nm] if different from the knees
     load_lb: tuple | None = None         # weight on each shoulder [lb], drawn separately; None: the 5 lb plates +-15%
+    bare: float = 0.                     # share of robots with nothing on the shoulders
     history: int = 0                     # extra past frames given to the policy
     enc0: float = .07                    # robust task only: encoder error at the start [rad]
     enc_rate: float = .0025              # its drift [rad/s]

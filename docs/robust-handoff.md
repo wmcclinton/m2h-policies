@@ -18,6 +18,24 @@ Round two's best policy: `policies/robust_wide` (robot launcher: `--robot wide`,
 Videos: [videos/round2](../videos/round2). **The user wants minimal torque, above all on the ankles: never raise the limits** (this replaces point 3 above).
 Start long PC jobs detached and at low priority.
 
+## First hardware run and round four: status Dec 20, 2:45 PM. NEXT STEP
+
+**`robust_blend` ran on the real robot on Dec 20 at 2:29 PM, standing, with no shoulder weights, in a harness (slack not known). It shook.** 26 s, trunk within about 14
+degrees of upright. Targets jumped 7.4 degrees per step, joints moved at about 3.4 Hz, estimated knee torque 2.6 Nm RMS, at the torque limit 21% of the time.
+`legs_step` on Dec 18, same robot, stood with 0.2 to 0.3 degrees per step for the first 100 s of its longest run, but with 1.9 to 4.1 in its two short runs.
+It was trained with 4.5 to 11 lb per shoulder, never with none. On the quiet Dec 18 readings it is no more sensitive to added noise than `legs_step`, so noise is an
+unlikely cause. A feedback loop (other weight, slower motors) is likelier, but not shown.
+
+Willie wants it calmer. `bhl/queue_robust4.sh` trains `quiet`: a third of the robots without weights, motor delay up to 60 ms, and a price on moving while standing
+undisturbed. **The new code was written without a GPU and has never run.** On the PC:
+
+1. `git pull`, then `python bhl/tools/standing.py`: does simulation reproduce the shaking at 0 lb? If not, weights are not the explanation; look at delay and friction first.
+2. Start the queue, check the first 50 iterations, then the whole run (about 2.5 hours).
+3. Pick by `standing.py`, then the usual tests. Nothing goes on the robot until it stands calmly at 0 lb in simulation and in rehearsal.
+
+Left ankle roll motor (ID 13): on Dec 20 its controller started without its gear ratio (angles 15 times too large) and recovered after a restart. The launcher does not
+check this. Read all gear ratios (-15) before every run.
+
 ## Round three, noisy sensors: status Dec 20, 3:30 AM
 
 Asked for by the user: more robust, above all to noisy sensors, at the normal 4 / 4 / 3.5 Nm. `bhl/queue_robust3.sh` runs `noisy`, `filter`, `filter2`, `calm`.
@@ -62,7 +80,7 @@ the PC, not in git (150 MB). Weak points of round one: shoves and IMU jitter, wh
 
 ## Robot
 
-- Nothing from this work is installed or has run on the robot. Agents must not enable motors.
+- Installed on Dec 20: `robust`, `wide`, `calm`, `blend`. Only `blend` has run, see above. Agents must not enable motors.
 - **Left hip roll motor (ID 3)**: on 2026-12-18 it stayed in damping after an idle command, with an undefined error flag 0x2000. A person should support
   the robot, cut motor power and inspect the motor and wiring. Then re-read the modes and recalibrate both legs.
 - Do not walk the robot with `legs_step` or a round one policy, because of the end stops.

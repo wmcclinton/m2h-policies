@@ -61,6 +61,7 @@ class RobustEnv(GpuEnv):
         self.force_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.old_imu, self.frame, self.hbuf = z(6), z(45), z(self.H, 45)
         self.level, self.drift = torch.full((N,), .25, device=dev), torch.full((N,), .5, device=dev)
+        self.older = self.target.clone()
         self.since, self.held = torch.zeros(N, device=dev, dtype=torch.long), torch.zeros(N, device=dev, dtype=torch.long)
         self.avg, self.old_cmd, self.hold = z(3), z(3), z(7); self.hold_left = torch.zeros(N, device=dev, dtype=torch.long)
         self.sev, self.gain, self.lag, self.tilt_lp, self.old_enc, self.drop = z(6), torch.ones(N, 1, device=dev), z(1), z(3), z(24), z(3)
@@ -88,7 +89,7 @@ class RobustEnv(GpuEnv):
         put(self.hold_left, hang*torch.randint(12, 75, (N,), device=self.dev))
         put(self.q_bias, s*self.u(-t.enc0, t.enc0, 12)); put(self.enc_rate, s*self.u(-t.enc_rate, t.enc_rate, 12))
         start = self.qpos[:, self.q_adr] + self.q_bias       # what the encoders read; the motors start by holding it
-        put(self.target, start)
+        put(self.target, start); put(self.older, start)
         put(self.mount, s*self.u(-t.imu0, t.imu0, 3)); put(self.gyro_bias, self.u(-.04, .04, 3))
         if t.noise:                                                   # severities: encoder, joint speed, gyro, tilt, spikes, dropouts
             put(self.sev, t.noise*self.u(0, 1, 6)*(self.u(0, 1, 6) < .5)*(self.noisy*self.rough)[:, None]); put(self.gain, 1 + t.noise*self.u(-.25, .25, 1))
@@ -177,9 +178,10 @@ class RobustEnv(GpuEnv):
         for sub in range(SUB):
             if anyone: self.xfrc[:, self.base] = torch.where(tied, self._harness(), push)
             # the motor compares its target with the drifted encoder
-            self.ctrl[:, :12] = torch.where((self.delay > sub)[:, None], self.target, new) - self.q_bias
+            late = torch.where((self.delay > sub + SUB)[:, None], self.older, self.target)      # delays over one step still use the target before last
+            self.ctrl[:, :12] = torch.where((self.delay > sub)[:, None], late, new) - self.q_bias
             wp.capture_launch(self.graph)
-        self.target.copy_(new); self.step_n += 1
+        self.older.copy_(self.target); self.target.copy_(new); self.step_n += 1
         bad = ~torch.isfinite(self.qpos).all(1) | ~torch.isfinite(self.qvel).all(1) | (self.qvel.abs().amax(1) > 80)
         obs, critic = self.observe()
         fell = (self.grav[:, 2] > -.7) | (self.com[:, 2] < .65*self.h0[:, 0]) | bad
@@ -240,6 +242,7 @@ class RobustEnv(GpuEnv):
             centred=torch.exp(-(ex**2 + ey**2)/.03**2)*idle, square=torch.exp(-(gx**2 + gy**2)/.035**2)*idle,
             feet_off=(off + (gx**2 + gy**2 + 1e-8).sqrt()).clamp(max=.4)*idle,
             narrow=clip(.11 - self.gap[:, 1], 0, .1),
+            quiet=(((self.act - self.prev)**2).sum(1) + 2*(self.gyro**2).sum(1))*settled*(self.since > 50),      # standing undisturbed: do not move
             progress=((self.vel[:, :2]*c[:, :2]).sum(1)/(c[:, :2]**2).sum(1).clamp(min=.0025)).clamp(-1, 1)*(c[:, :2].norm(dim=1) > .05),     # share of the wanted speed reached
             track_avg=slow[:, :2].sum(1).clamp(max=.4), yaw_avg=slow[:, 2].clamp(max=.5),
             near_limit=(clip(self.low + edge - self.q, 0, 1) + clip(self.q - self.high + edge, 0, 1)).sum(1))

@@ -1,4 +1,6 @@
-# Robust stand-and-walk policies (simulation only, none tested on the robot)
+# Robust stand-and-walk policies (simulation only, except one run below)
+
+**On the real robot without shoulder weights, `robust_blend` shook while standing (Dec 20).** Details: [docs/robust-handoff.md](../docs/robust-handoff.md).
 
 ## Best so far: `robust_blend`
 

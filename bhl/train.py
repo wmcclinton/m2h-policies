@@ -84,6 +84,8 @@ def main():
     p.add_argument("--noise", type=float, help="robust: strength of the heavy sensor noise (robust_env._noise), 0 to 1")
     p.add_argument("--guide", type=Path, help="robust: policy to imitate for 1.6 s after a push while standing")
     p.add_argument("--guide-weight", type=float, nargs=2, default=(1., 600), metavar=("WEIGHT", "ITERATIONS"), help="fades to zero over ITERATIONS")
+    p.add_argument("--load", type=float, nargs=2, metavar=("FROM", "TO"), help="weight on each shoulder [lb]")
+    p.add_argument("--bare", type=float, help="share of robots with no shoulder weights"); p.add_argument("--max-delay", type=int, help="longest delay of the motor targets, in steps of 4 ms; robust tasks up to 20, others up to 10")
     p.add_argument("--minutes", type=float, default=1e9)
     a = p.parse_args()
     torch.manual_seed(a.seed); torch.set_num_threads(max(1, min(a.threads, 6)))
@@ -92,6 +94,9 @@ def main():
     for item in a.reward: k, v = item.split("="); job.rewards[k] = float(v)
     if a.push is not None: job.push = a.push
     if a.width: job.width = a.width
+    if a.load: job.load_lb = tuple(a.load)
+    if a.bare is not None: job.bare = a.bare
+    if a.max_delay is not None: job.max_delay = a.max_delay
     if a.easy: job.load_lb, job.slope, job.strength, job.hang, job.enc0, job.enc_rate, job.imu0, job.vx, job.stand_fraction = (4.5, 6.), 1e-3, (.95, 1.), 0., .02, .0005, .015, (-.25, .45), .2
     if a.track_width: job.track_width = a.track_width
     if a.ankle_stop: job.ankle_stop = a.ankle_stop

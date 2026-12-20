@@ -43,8 +43,9 @@ class GpuEnv:
             w.geom_friction[:, 0] = u(.4, 1.2)
             s = 1 + (u(-.5, 1.5) if na else u(-.4, .8))/w.body_mass[body]
             w.body_mass[body] *= s; w.body_inertia[body] *= s; w.body_ipos[body] += u(-.02, .02, 3)
+            bare = task.bare > 0 and u() < task.bare
             for b in loads:                                  # 5 lb plates, loosely known mass and mounting point
-                f = u(*task.load_lb)*.45359237/w.body_mass[b] if task.load_lb else u(.85, 1.15); w.body_mass[b] *= f; w.body_inertia[b] *= f; w.body_pos[b] += u(-.03, .03, 3)
+                f = (u(.02, .1) if bare else u(*task.load_lb))*.45359237/w.body_mass[b] if task.load_lb else u(.85, 1.15); w.body_mass[b] *= f; w.body_inertia[b] *= f; w.body_pos[b] += u(-.03, .03, 3)
             w.dof_armature[6:] *= u(.6, 2.0); w.dof_frictionloss[6:] *= u(.3, 2.5)
             kp = np.r_[20*u(.85, 1.15, 12), np.full(na, 20.)]; kd = np.r_[2*u(.8, 1.2, 12), np.full(na, 1.)]
             lim = np.r_[limit*u(*task.strength), np.full(na, 10.)]
