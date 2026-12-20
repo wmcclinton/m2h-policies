@@ -20,5 +20,6 @@ train filter2 --iterations 3500 --seed 33 --lr 1e-4 --noise 1 --resume runs/robu
 # Encoder jitter of 4 degrees still shook the motor targets by 7 degrees per step. Twice the price for changing them, and no imitation any more.
 train calm --iterations 3000 --seed 34 --lr 1e-4 --noise 1 --resume runs/robust3/filter2/latest.pt --level-start .25 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.12
 # 'calm' scored like 'filter2' with less torque: the sensor score had stopped improving. Twice the memory (20 frames, 0.8 s) gives more readings to average.
+# Result: no better on sensors, worse on shoves. Rejected.
 train memory20 --history 19 --iterations 3000 --seed 35 --lr 1e-4 --noise 1 --resume runs/robust3/calm/latest.pt --level-start .25 --guide policies/robust_calm/policy.onnx --guide-clean --guide-weight 1 2000 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.12
 echo "$(date '+%F %T') QUEUE FINISHED" >> runs/robust3/queue.txt
