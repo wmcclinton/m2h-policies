@@ -17,4 +17,6 @@ train noisy --iterations 650 --seed 31 --lr 1e-4 --noise 1 --resume policies/rob
 train filter --iterations 650 --seed 32 --lr 1e-4 --noise 1 --resume runs/robust3/noisy/latest.pt --reset-std .22 --level-start .25 --guide policies/robust_wide/policy.onnx --guide-clean --guide-weight 1 2500 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
 # At this noise level 'filter' saw at most 0.6 degrees of encoder jitter. From here jitter grows in proportion to the level, and each robot has half of the problems.
 train filter2 --iterations 3500 --seed 33 --lr 1e-4 --noise 1 --resume runs/robust3/filter/latest.pt --level-start .25 --guide policies/robust_wide/policy.onnx --guide-clean --guide-weight 1 3000 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
+# Encoder jitter of 4 degrees still shook the motor targets by 7 degrees per step. Twice the price for changing them, and no imitation any more.
+train calm --iterations 3000 --seed 34 --lr 1e-4 --noise 1 --resume runs/robust3/filter2/latest.pt --level-start .25 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.12
 echo "$(date '+%F %T') QUEUE FINISHED" >> runs/robust3/queue.txt
