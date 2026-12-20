@@ -147,7 +147,7 @@ def gamepad_script(stand, walk):
 
 def main():
     global WORLD
-    p = argparse.ArgumentParser(); p.add_argument("--repo", type=Path, default=HERE.parent/"robot/snapshot"); p.add_argument("--robot", choices=("legs", "hybrid", "robust", "wide"), default="legs"); p.add_argument("--video")
+    p = argparse.ArgumentParser(); p.add_argument("--repo", type=Path, default=HERE.parent/"robot/snapshot"); p.add_argument("--robot", choices=("legs", "hybrid", "robust", "wide", "calm"), default="legs"); p.add_argument("--video")
     p.add_argument("--stand", type=float, default=5); p.add_argument("--walk", type=float, default=15)
     p.add_argument("--load", type=float, nargs=2, metavar=("LEFT", "RIGHT"), help="weight on each shoulder [lb]; default: the model's 5 lb")
     p.add_argument("--encoder-error", type=float, default=0, help="calibration error of every joint, up to this many degrees")

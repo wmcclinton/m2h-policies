@@ -25,7 +25,7 @@ POLICIES = {"OLD legs_step": (ROOT/"legs_step/policy.onnx", 4, 4, 3.5), "NEW rob
             "NEW robust_memory_hip5": (ROOT/"robust_memory_hip5/policy.onnx", 5, 4, 3.5)}
 WALK = dict(vx=.2, until=12.); USUAL = dict(enc=2., drift=2., imu=2., gyro=.03, stale=.1)
 sensors = lambda enc=2, drift=2, imu=2, gyro=.03: dict(enc=enc, drift=drift, imu=imu, gyro=gyro, stale=.1)
-STOPS = "Known problem: legs_step and robust_memory walk on their ankle end stops. robust_v2 and robust_wide do not."
+STOPS = "Known problem: legs_step and robust_memory walk on their ankle end stops. Round 2 and 3 do not."
 ALWAYS = "Always on: random noise on every reading, 10% repeated IMU readings, 8 to 32 ms delay, random floor friction."
 CLIPS = {      # name: (question, card text, walks?, [(column title, conditions)])
     "1-weights": ("How much shoulder weight can it carry, and can it be uneven?",
@@ -44,7 +44,12 @@ CLIPS = {      # name: (question, card text, walks?, [(column title, conditions)
         ["MILD:  5 + 5 lb, encoders 2 deg + 1 deg drift, IMU 1 deg, shoves 0.1 m/s", "EXPECTED:  5 + 10 lb, encoders 2 deg + 2 deg drift, IMU 2 deg, shoves 0.2 m/s",
          "HARD:  5 + 10 lb, encoders 4 deg + 3 deg drift, IMU 3 deg, shoves 0.3 m/s", "EXTREME:  10 + 10 lb, encoders 6 deg + 3 deg drift, IMU 5 deg, shoves 0.4 m/s", ALWAYS, STOPS], True,
         [("MILD", dict(sensors(2, 1, 1, .02), **WALK, load=(5, 5), shove=.1)), ("EXPECTED", dict(sensors(2, 2, 2, .03), **WALK, load=(5, 10), shove=.2)),
-         ("HARD", dict(sensors(4, 3, 3, .04), **WALK, load=(5, 10), shove=.3)), ("EXTREME", dict(sensors(6, 3, 5, .05), **WALK, load=(10, 10), shove=.4))])}
+         ("HARD", dict(sensors(4, 3, 3, .04), **WALK, load=(5, 10), shove=.3)), ("EXTREME", dict(sensors(6, 3, 5, .05), **WALK, load=(10, 10), shove=.4))]),
+    "6-noisy-sensors": ("What if the sensor readings are much noisier than on the robot?",
+        ["Random error on every reading, 25 times a second. The robot's own logs show under about 0.1 deg on the encoders.", "JOINT SPEED: 2 rad/s.   GYRO: 25 deg/s.   5 lb per shoulder, no shoves.",
+         "ALL AT ONCE: encoders 1.5 deg, joint speed 1 rad/s, tilt 1.5 deg, gyro 10 deg/s and 20% too fast, tilt 0.04 s late,", "spikes up to 20 deg, dropouts up to 0.3 s, encoders and IMU also off by up to 4 deg.", STOPS], True,
+        [(t, dict(USUAL, **WALK, load=(5, 5)) | x) for t, x in (("as on the robot", dict(gain=1.2, spike=.001)), ("joint speed jitter", dict(vel_sd=2.)), ("gyro jitter", dict(gyro_sd=np.radians(25))),
+            ("all at once", dict(enc=4., imu=4., enc_sd=np.radians(1.5), vel_sd=1., tilt_sd=np.radians(1.5), gyro_sd=np.radians(10), lag=.04, gain=1.2, spike=.003, drop=.003)))])}
 SHOWN, TRIALS, SECONDS, CARD, W, H = 6, 30, 30., 7, 480, 320
 
 

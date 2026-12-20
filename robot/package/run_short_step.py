@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 # robot: (config, hip and knee torque limit [Nm])
 ROBOTS = {"legs": ("configs/policy_legs_step.yaml", 4.0), "hybrid": ("configs/policy_hybrid_step.yaml", 5.0),
-          "robust": ("configs/policy_robust_memory.yaml", 4.0), "wide": ("configs/policy_robust_wide.yaml", 4.0)}
+          "robust": ("configs/policy_robust_memory.yaml", 4.0), "wide": ("configs/policy_robust_wide.yaml", 4.0),
+          "calm": ("configs/policy_robust_calm.yaml", 4.0)}
 ANKLE_LIMIT, MAX_FORWARD = 3.5, 0.2
 KP, KD = 20.0, 2.0
 

@@ -112,6 +112,9 @@ def main():
     if a.seed_policy: load_actor(net, a.seed_policy)
     if a.resume:
         k = torch.load(a.resume, map_location="cpu", weights_only=False)
+        have, want = k["net"]["actor.0.weight"], net.actor[0].weight
+        if have.shape[1] < want.shape[1]:                  # longer memory than before: start by ignoring the older frames
+            wide = torch.zeros_like(want.data); wide[:, -have.shape[1]:] = have; k["net"]["actor.0.weight"] = wide
         net.load_state_dict(k["net"]); norm.load_state_dict(k["norm"]); a.warmup = 0
         if a.reset_std: net.log_std.data.fill_(float(np.log(a.reset_std)))
     net.to(dev); norm.to(dev)

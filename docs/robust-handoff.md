@@ -14,15 +14,15 @@ Addresses and other private notes are in `runs/NOTES_LOCAL.md` on the PC (not in
 
 ## Status, Dec 19, 8 PM
 
-Training is finished. Best policy: `policies/robust_wide` (robot launcher: `--robot wide`, 4 / 4 / 3.5 Nm), results in [policies/ROBUST.md](../policies/ROBUST.md).
+Round two's best policy: `policies/robust_wide` (robot launcher: `--robot wide`, 4 / 4 / 3.5 Nm), results in [policies/ROBUST.md](../policies/ROBUST.md).
 Videos: [videos/round2](../videos/round2). **The user wants minimal torque, above all on the ankles: never raise the limits** (this replaces point 3 above).
 Start long PC jobs detached and at low priority.
 
-## Round three, noisy sensors: status Dec 20, 1 AM
+## Round three, noisy sensors: status Dec 20, 3:30 AM
 
 Asked for by the user: more robust, above all to noisy sensors, at the normal 4 / 4 / 3.5 Nm. `bhl/queue_robust3.sh` runs `noisy`, `filter`, `filter2`, `calm`.
-`filter2` is finished and saved as `policies/robust_filter`. `calm` continues from it with twice the penalty on jerky commands, against encoder jitter, until about 3 AM.
-Then: pick one, add its robot config and launcher entry, rehearse with the PC idle, film it.
+`filter2` became `policies/robust_filter`, `calm` became `policies/robust_calm`, the current pick (robot launcher: `--robot calm`, rehearsed).
+Running since Dec 20, 3:20 AM: `memory20`, from `calm` with twice the memory (20 frames), because the sensor score stopped improving.
 
 - Noise needs its own difficulty level. Sharing one with calibration error made falls from noise lower both (`noisy`).
 - Copying `robust_wide` on clean sensors teaches filtering (`--guide-clean`).
@@ -53,7 +53,7 @@ the PC, not in git (150 MB). Weak points of round one: shoves and IMU jitter, wh
 
 ## Next steps
 
-1. Fix the hardware fault below, then a person tries `--robot wide` in a harness, lowered until the feet carry the weight.
+1. Fix the hardware fault below, then a person tries `--robot calm` in a harness, lowered until the feet carry the weight.
 2. Compare the first `short_step_logs/*.csv` with a rehearsal, and adjust the training randomisation to what the real sensors do.
 3. Ideas if more training is wanted: encoder jitter, release from 2 cm above the ground, speed accuracy at 0.1 m/s.
 

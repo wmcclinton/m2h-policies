@@ -6,7 +6,7 @@ from env import task,DT
 from robust_env import RobustEnv
 from train import Teacher
 torch.manual_seed(3); N=4096; dev="cuda"
-H,K,A=(map(float,sys.argv[4].split("/")) if len(sys.argv)>4 else (5.,5.,3.5)); job=task("robust2",torque=K,hip=H,ankle=A,history=9); job.stand_fraction=1.; job.hang=0.; job.episode=8.
+H,K,A=(map(float,sys.argv[4].split("/")) if len(sys.argv)>4 else (5.,5.,3.5)); job=task("robust2",torque=K,hip=H,ankle=A,history=Teacher(sys.argv[2]).n//45-1); job.stand_fraction=1.; job.hang=0.; job.episode=8.
 if sys.argv[3]=="free": job.ankle_stop=-1.05
 env=RobustEnv(job,N,11); env.max_steps=200; pi=Teacher(sys.argv[2]).cuda(); one=torch.ones(N,dtype=torch.bool,device=dev)
 i=torch.arange(N,device=dev); V=torch.tensor([.2,.3,.4,.5],device=dev); vi=i%4; w=env.load.sum(1)
