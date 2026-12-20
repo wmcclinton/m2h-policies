@@ -25,7 +25,7 @@ POLICIES = {"OLD legs_step": (ROOT/"legs_step/policy.onnx", 4, 4, 3.5), "NEW rob
             "NEW robust_memory_hip5": (ROOT/"robust_memory_hip5/policy.onnx", 5, 4, 3.5)}
 WALK = dict(vx=.2, until=12.); USUAL = dict(enc=2., drift=2., imu=2., gyro=.03, stale=.1)
 sensors = lambda enc=2, drift=2, imu=2, gyro=.03: dict(enc=enc, drift=drift, imu=imu, gyro=gyro, stale=.1)
-STOPS = "Known problem: while walking, all of these policies rest on the ankle end stops, so real walking will be harder."
+STOPS = "Known problem: while walking, legs_step and round one (robust_memory, _plain, _hip5) rest on the ankle end stops. robust_v2 and robust_wide do not."
 ALWAYS = "Always on: random noise on every reading, 10% repeated IMU readings, 8 to 32 ms delay, random floor friction."
 CLIPS = {      # name: (question, card text, walks?, [(column title, conditions)])
     "1-weights": ("How much shoulder weight can it carry, and can it be uneven?",
@@ -95,7 +95,7 @@ def main():
             files = list(ex.map(panel, todo)); shown = Image.new("RGB", (width, top + H*len(P)), (18, 20, 28)); q = ImageDraw.Draw(shown); y = 150
             kg = mass((5, 5)); lines = [x.replace("{forces}", "For this %.0f kg robot: 0.2 m/s is %.0f to %.0f N, 0.5 m/s is %.0f to %.0f N." % (kg, *(kg*v/s for v in (.2, .5) for s in (.35, .15)))) for x in card]
             q.text((60, 60), title, font=font(46), fill="white")
-            for x in lines + ["", "SIMULATION. Motor limits (hip / knee / ankle): " + ",  ".join(f"{n} {h:g}/{k:g}/{z:g} Nm" for n, (_, h, k, z) in P.items()), f"6 robots shown per panel; fall counts are from {TRIALS} trials of {SECONDS:.0f} s each."]:
+            for x in lines + ["", "SIMULATION. Motor limits (hip / knee / ankle): " + (",  ".join(f"{n} {h:g}/{k:g}/{z:g} Nm" for n, (_, h, k, z) in P.items()) if len({v[1:] for v in P.values()}) > 1 else "%g / %g / %g Nm for every policy." % next(iter(P.values()))[1:]), f"6 robots shown per panel; fall counts are from {TRIALS} trials of {SECONDS:.0f} s each."]:
                 q.text((60, y), x, font=font(25), fill=(255, 200, 120) if x.startswith("Known") else (215, 220, 230)); y += 52
             with imageio.get_writer(a.out/f"{c}.mp4", fps=25, macro_block_size=None, codec="libx264", output_params=["-crf", "26", "-preset", "slow", "-movflags", "+faststart"]) as out:
                 for _ in range(CARD*25): out.append_data(np.asarray(shown))

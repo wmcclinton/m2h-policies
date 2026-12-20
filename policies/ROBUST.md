@@ -1,9 +1,31 @@
 # Robust stand-and-walk policies (simulation only, none tested on the robot)
 
-## Second round: `robust_v2` (best so far)
+## Best so far: `robust_wide`
+
+Continued from the middle of the `robust_v2` run with an 18 cm stance, 4 Nm knees and twice the ankle penalty (`wide` in `bhl/queue_robust2.sh`).
+Same inputs as `robust_v2` (450, `history_length: 9`). Both policies below are tested at the same limits, 5 / 4 / 3.5 Nm (hip / knee / ankle) unless noted.
+
+| Test | `robust_v2` | `robust_wide` |
+|---|---|---|
+| Falls after a standing push of 0.3 / 0.4 m/s, mixed weights | 26% / 61% | 13% / 41% |
+| The same at the robot's normal 4 / 4 / 3.5 Nm | 39% / 78% | 31% / 65% |
+| RMS ankle pitch torque, standing / walking 0.2 m/s | 1.06 / 1.78 Nm | 0.92 / 1.74 Nm |
+| RMS knee / hip torque, walking 0.2 m/s | 2.25 / 2.80 Nm | 1.99 / 3.03 Nm |
+| Falls without pushes | 0 of 198 | 0 of 198 |
+| Harness start, up to 4 degrees calibration error | 0 of 450 | 14 of 450, all when released 2 cm above the ground |
+| Walking with ankles at the stop | 0% | 0% |
+
+Weak points: release it only with its feet on the ground; walks 0.15 m/s when told 0.1; turns while stepping sideways; with 10 lb per shoulder a 0.4 m/s push
+fells 16 of 20. More than about 5 degrees of encoder jitter fells both round two policies, `legs_step` takes 9. All results: [robust_wide/tests.txt](robust_wide/tests.txt).
+
+Where they break, each factor raised every 8 s: [charts](../docs/limits/round2), [videos](../videos/round2/limits).
+
+On the robot, `python run_short_step.py --robot wide` selects it with 4 / 4 / 3.5 Nm limits. In rehearsal (the robot's code, simulated motors) 5+5, 5+10, and 5+10 and 10+10 lb with 4 degrees of calibration error passed, 23 s each. A 10+10 lb run without that error was stopped by the launcher after 14 s for a late control loop.
+
+## `robust_v2`
 
 512-256-128 network, 10 frames of memory (450 inputs, `history_length: 9`), trained at 5 / 5 / 3.5 Nm (hip / knee / ankle) by `bhl/queue_robust2.sh` (`long`).
-It walks without touching the ankle end stops, knees bent about 13 degrees. Simulation only; not installed on or rehearsed for the robot yet.
+It walks without touching the ankle end stops, knees bent about 13 degrees. Simulation only; no robot config.
 
 | Test | `robust_memory_hip5` | `robust_v2` |
 |---|---|---|
@@ -25,7 +47,7 @@ One policy stands and walks with 5 to 10 lb on each shoulder, drifting encoders 
 
 | Folder | Inputs | Hip / knee / ankle limit | Falls in 306 trials |
 |---|---|---|---|
-| `robust_memory` (recommended) | 225: last 4 frames, needs `history_length: 4` on the robot | 4 / 4 / 3.5 Nm | 92 |
+| `robust_memory` (best of round one) | 225: last 4 frames, needs `history_length: 4` on the robot | 4 / 4 / 3.5 Nm | 92 |
 | `robust_plain` | 45, same as the older policies | 4 / 4 / 3.5 Nm | 95 |
 | `robust_memory_hip5` (comparison, above the normal hip limit) | 225 | 5 / 4 / 3.5 Nm | 87 at 5 Nm, 102 at 4 Nm |
 | `legs_step` (older) | 45 | 4 / 4 / 3.5 Nm | 157 |

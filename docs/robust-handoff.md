@@ -12,14 +12,11 @@ Addresses and other private notes are in `runs/NOTES_LOCAL.md` on the PC (not in
 4. Longer, more descriptive videos: 5 + 5 lb, 10 + 10 lb, uneven weight, how much encoder and IMU error, how hard the pushes are, all at once.
 5. Regular progress reports. Heavy work belongs on the PC, not the Mac.
 
-## Running now on the PC (started detached, they survive the end of any session)
+## Status, Dec 19, 8 PM
 
-| Job | Log | Expected |
-|---|---|---|
-| `bhl/queue_robust2.sh`: `big` (6000 iterations), then `wide` (4000, feet 18 cm apart) | `runs/robust2/queue.txt`, `runs/robust2/big.log`, `big/progress.csv` | `big` about 1 PM, `wide` about 4 PM |
-| `bhl/film_difficulty.py`: five 37 s videos | `runs/diff/log.txt`, fall counts in `runs/diff/falls.json` | about 8:30 AM |
-
-Progress table: `bash runs/tools/prog2.sh big`. Start other PC jobs with `bash runs/tools/bg.sh LOG COMMAND...` (detached, low priority).
+Training is finished. Best policy: `policies/robust_wide` (robot launcher: `--robot wide`, 4 / 4 / 3.5 Nm), results in [policies/ROBUST.md](../policies/ROBUST.md).
+Videos: [videos/round2](../videos/round2). **The user wants minimal torque, above all on the ankles: never raise the limits** (this replaces point 3 above).
+Start long PC jobs detached and at low priority.
 
 ## Ankle end stops and pushes: status on Dec 19, 12:35 PM
 
@@ -35,10 +32,8 @@ Trials from there, in `runs/robust2/trial` (400 iterations, 4096 robots each):
 - `pushC`: more of `pushA`. `pushD`: the same with `--com-x -.042`, weight over the ankle joint instead of 2 cm behind the foot centre. Reason: forward
   pushes cause most falls, and two 3.5 Nm ankles can move the support only 3 to 4 cm from the ankle joint.
 
-`pushD` only traded forward falls for backward ones. `long` (4000 iterations from `pushC`) is now `policies/robust_v2`. Running since 3:55 PM: `wide`, 18 cm stance,
-4 Nm knees, twice the ankle penalty. **The user wants minimal torque, above all on the ankles: never raise the limits.**
-
-Next: compare `wide` with `robust_v2`, film the better one to its limits, add its robot config (`history_length: 9`) and rehearse it while nothing else runs.
+`pushD` only traded forward falls for backward ones. `long` (4000 iterations from `pushC`) became `policies/robust_v2`. `wide` (18 cm stance, 4 Nm knees, twice the
+ankle penalty) became `policies/robust_wide`.
 
 ## Limits
 
@@ -47,19 +42,16 @@ the PC, not in git (150 MB). Weak points of round one: shoves and IMU jitter, wh
 
 ## Next steps
 
-1. Report the five videos, copy them from `runs/diff` to `videos/difficulty`, commit.
-2. Check `stop_walk` as above.
-3. Choose checkpoints by test, not by training reward: `bhl/robust_suite.py X.onnx --hip 5 --knee 5`, `bhl/harness_suite.py`, `runs/tools/final2.py`
-   (push table), `limits2.py`. Compare with `robust_memory` and `robust_memory_hip5`. For a fair comparison also test those at 5 Nm.
-4. Film the best one with `film_difficulty.py NAME=policy.onnx,5,5,3.5 ...`, rehearse it (`bhl/rehearse.py`, on an idle machine), add a robot config with
-   `history_length: 9`, commit.
+1. Fix the hardware fault below, then a person tries `--robot wide` in a harness, lowered until the feet carry the weight.
+2. Compare the first `short_step_logs/*.csv` with a rehearsal, and adjust the training randomisation to what the real sensors do.
+3. Ideas if more training is wanted: encoder jitter, release from 2 cm above the ground, speed accuracy at 0.1 m/s.
 
 ## Robot
 
 - Nothing from this work is installed or has run on the robot. Agents must not enable motors.
 - **Left hip roll motor (ID 3)**: on 2026-12-18 it stayed in damping after an idle command, with an undefined error flag 0x2000. A person should support
   the robot, cut motor power and inspect the motor and wiring. Then re-read the modes and recalibrate both legs.
-- Do not walk the robot with the current policies, because of the end stops.
+- Do not walk the robot with `legs_step` or a round one policy, because of the end stops.
 
 ## Lessons from this round
 
