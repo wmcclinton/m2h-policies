@@ -1,0 +1,28 @@
+{
+ "6-noisy-sensors": {
+  "OLD legs_step": {
+   "as on the robot": 0,
+   "joint speed jitter": 17,
+   "gyro jitter": 17,
+   "all at once": 11
+  },
+  "ROUND 1 robust_memory": {
+   "as on the robot": 0,
+   "joint speed jitter": 1,
+   "gyro jitter": 16,
+   "all at once": 4
+  },
+  "ROUND 2 robust_wide": {
+   "as on the robot": 0,
+   "joint speed jitter": 18,
+   "gyro jitter": 11,
+   "all at once": 9
+  },
+  "ROUND 3 robust_calm": {
+   "as on the robot": 0,
+   "joint speed jitter": 0,
+   "gyro jitter": 0,
+   "all at once": 1
+  }
+ }
+}

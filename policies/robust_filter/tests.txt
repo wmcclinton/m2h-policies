@@ -97,3 +97,10 @@ filter2                0 lb, told 0.3: falls 0/6  speed +0.21  steps/s 5.9  ankl
 filter2                5 lb, told 0.1: falls 0/6  speed +0.14  steps/s 6.1  ankle on stop   0%  knee  12
 filter2                5 lb, told 0.2: falls 0/6  speed +0.20  steps/s 5.8  ankle on stop   0%  knee  12
 filter2                5 lb, told 0.3: falls 0/6  speed +0.24  steps/s 5.4  ankle on stop   0%  knee  11
+
+## repeated shoves, about 7 in 30 s, bhl/tools/shoves.py
+falls of 100          5+5 lb 0.25  5+5 lb 0.3  10+10 lb 0.25  10+10 lb 0.3
+robust_memory                3           18           45           83
+robust_wide                  6           30           62           96
+robust_filter                3           24           71           98
+robust_calm                  6           40           75           96

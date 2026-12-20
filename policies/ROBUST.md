@@ -14,14 +14,27 @@ perfect ones. `robust_calm` continued from that with twice the penalty on jerky 
 | Encoder jitter of 2 / 4 degrees | 1 / 3 of 48 | 3 / 17 of 48 | 2 / 26 of 48 | 4 / 25 of 48 |
 | Several at once, medium / hard | 17 / 46 of 48 | 27 / 48 of 48 | 11 / 43 of 48 | 13 / 42 of 48 |
 | Standing push of 0.3 / 0.4 m/s, falls | not run | 31% / 65% | 30% / 67% | 32% / 68% |
+| About 7 shoves of 0.25 / 0.3 m/s in 30 s, 5+5 lb | 3 / 18 of 100 | 6 / 30 of 100 | 3 / 24 of 100 | 6 / 40 of 100 |
+| The same with 10+10 lb | 45 / 83 of 100 | 62 / 96 of 100 | 71 / 98 of 100 | 75 / 96 of 100 |
 | RMS ankle pitch torque, standing / walking 0.2 m/s | not run | 0.89 / 1.68 Nm | 0.66 / 1.67 Nm | 0.66 / 1.63 Nm |
 | RMS knee torque, standing / walking 0.2 m/s | not run | 0.80 / 1.99 Nm | 1.20 / 2.08 Nm | 0.93 / 2.03 Nm |
 | Harness start, up to 4 degrees calibration error | not run | 5 of 450 | 6 of 450 | 3 of 450 |
 
 The fall counts of `robust_filter` and `robust_calm` are too close to tell apart; `robust_calm` is preferred because it needs less torque.
 `robust_memory` does as well on sensors, but only by leaning on the ankle end stops (see First round).
-Weak points: 4 degrees of encoder jitter or more (the robot's logs show under about 0.1) and encoders all off by 9 degrees (22 of 48). Pushes are no better than
-`robust_wide`. The sensor test is `bhl/noise_suite.py`; all results: [robust_calm/tests.txt](robust_calm/tests.txt), [robust_filter/tests.txt](robust_filter/tests.txt).
+Weak points: 4 degrees of encoder jitter or more (the robot's logs show under about 0.1) and encoders all off by 9 degrees (22 of 48). Repeated shoves fell it
+somewhat more often than `robust_wide` (217 against 194 of 400) and `robust_filter` (196). With 10 lb per shoulder every policy usually falls within seven shoves of 0.25 to 0.3 m/s. The sensor test is `bhl/noise_suite.py`; all results: [robust_calm/tests.txt](robust_calm/tests.txt), [robust_filter/tests.txt](robust_filter/tests.txt).
+
+Where half of 40 robots are down, each factor raised every 8 s ([charts](../docs/limits/round3), [videos](../videos/round3/limits)):
+
+| Factor | `robust_wide` | `robust_calm` |
+|---|---|---|
+| Weight on both shoulders / on the right with 5 lb left | 17.5 / 17.5 lb | 17.5 / 22.5 lb |
+| Encoder offset / jitter | 14 / 6.25 degrees | 16 / 6.25 degrees |
+| IMU tilt / jitter | 27 / 6.6 degrees | 34.5 / 8.1 degrees |
+| Shoves / everything at once | 0.40 m/s / level 7 | 0.40 m/s / level 7 |
+
+Four policies side by side, six clips including noisy sensors: [videos/round3/difficulty](../videos/round3/difficulty).
 
 On the robot, `python run_short_step.py --robot calm` selects it with 4 / 4 / 3.5 Nm limits. In rehearsal (the robot's code, simulated motors) 5+5, 5+10 and 10+10 lb,
 and 5+10 and 10+10 lb with 4 degrees of calibration error, all passed: 20 s each without the harness.

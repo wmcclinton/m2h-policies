@@ -23,6 +23,7 @@ Start long PC jobs detached and at low priority.
 Asked for by the user: more robust, above all to noisy sensors, at the normal 4 / 4 / 3.5 Nm. `bhl/queue_robust3.sh` runs `noisy`, `filter`, `filter2`, `calm`.
 `filter2` became `policies/robust_filter`, `calm` became `policies/robust_calm`, the current pick (robot launcher: `--robot calm`, rehearsed).
 Running since Dec 20, 3:20 AM: `memory20`, from `calm` with twice the memory (20 frames), because the sensor score stopped improving.
+Videos: `videos/round3`. Test repeated shoves too (`bhl/tools/shoves.py`): `calm` is slightly worse there than `robust_wide`, which single pushes did not show.
 
 - Noise needs its own difficulty level. Sharing one with calibration error made falls from noise lower both (`noisy`).
 - Copying `robust_wide` on clean sensors teaches filtering (`--guide-clean`).
