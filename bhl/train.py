@@ -80,6 +80,7 @@ def main():
     p.add_argument("--level-down", type=float, help="robust: how much easier the pushes get after a fall; smaller keeps them harder")
     p.add_argument("--com-x", type=float, help="robust: where the weight should stand, ahead of the foot centre [m]")
     p.add_argument("--level-start", type=float, help="robust: push level of every robot at the start")
+    p.add_argument("--noise", type=float, help="robust: strength of the heavy sensor noise (robust_env._noise), 0 to 1")
     p.add_argument("--guide", type=Path, help="robust: policy to imitate for 1.6 s after a push while standing")
     p.add_argument("--guide-weight", type=float, nargs=2, default=(1., 600), metavar=("WEIGHT", "ITERATIONS"), help="fades to zero over ITERATIONS")
     p.add_argument("--minutes", type=float, default=1e9)
@@ -95,6 +96,7 @@ def main():
     if a.ankle_stop: job.ankle_stop = a.ankle_stop
     if a.com_x is not None: job.com_x = a.com_x
     if a.level_down: job.level_down = a.level_down
+    if a.noise: job.noise = a.noise; job.enc0, job.enc_max, job.imu0 = .09, .15, .07
     guide = Teacher(a.guide).to(dev) if a.guide else None
     robust = a.task.startswith("robust"); teacher = Teacher(a.teacher).to(dev) if a.teacher else None
     if robust:

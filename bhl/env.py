@@ -58,6 +58,7 @@ class Task:
     level_down: float = .06              # how much easier the pushes get after a fall
     hang: float = 0.                     # fraction of episodes that start with the trunk held by a harness for 0.5 to 3 s
     ankle_stop: float | None = None      # training only: move the ankle pitch end stop here [rad], so that leaning on it gives no support
+    noise: float = 0.                    # robust: heavy random sensor noise, dropouts, spikes, tilt delay and gyro scale, different for every robot; 1 = full
     tidy: bool = False                   # standing with uneven feet does not count as settled
     rewards: dict = field(default_factory=lambda: dict(REWARDS))
 

@@ -34,7 +34,10 @@ WEIGHTS = {"5+5": (5, 5), "10+10": (10, 10), "5+10": (5, 10)}
 
 
 def run(policy, seed=0, load=(5, 5), seconds=16., hip=4., knee=4., ankle=3.5, vx=0., vy=0., wz=0., until=1e9, push=0., shove=0.,
-        enc=0., drift=0., imu=0., gyro=0., stale=0., stagger=False, latency=None, friction=None, frames=None):
+        enc=0., drift=0., imu=0., gyro=0., stale=0., stagger=False, latency=None, friction=None, frames=None,
+        enc_sd=.004, vel_sd=.4, gyro_sd=.05, tilt_sd=.01, gain=1., lag=0., spike=0., drop=0.):
+    """Extra sensor trouble: gain of the gyro, lag of the tilt reading [s], spikes of up to 20 degrees (chance per joint reading), and
+    dropouts of up to 0.3 s of the IMU or one leg's encoders (chance per reading of each)."""
     rng = np.random.default_rng(seed); m = mujoco.MjModel.from_xml_path(str(HERE/"model/legs.xml"))
     m.opt.timestep = DT; m.geom_friction[:, 0] = friction or rng.uniform(.6, 1.1)
     for s, lb in zip(("left", "right"), load):
@@ -54,14 +57,20 @@ def run(policy, seed=0, load=(5, 5), seconds=16., hip=4., knee=4., ankle=3.5, vx
     r = np.radians; bias = rng.uniform(-r(enc), r(enc), 12); rate = rng.uniform(-1, 1, 12)*r(drift)/seconds
     mount = rng.uniform(-r(imu), r(imu), 3); gb = rng.uniform(-gyro, gyro, 3)
     delay = round((rng.uniform(8, 32) if latency is None else latency)/1000/DT)
+    odd = np.random.default_rng(seed + 10**6); low_pass, quiet, joints = None, np.zeros(3, int), None      # own random numbers: the older tests stay the same
     prev, target, reading = np.zeros(12), q0 + bias, None; old = target; next_push = rng.uniform(3, 4.5); force, f_end = np.zeros(3), -1.
     T, sat, tilt, vel, mid, gap, act, lifts, con0, fell = [], [], [], [], [], [], [], 0, None, None
     for i in range(int(seconds*25)):
         t = i/25; moving = 2 <= t < until; cmd = np.array([vx, vy, wz])*moving
         g, w = gravity_in_body(d.sensor("quat").data), d.sensor("gyro").data
-        new = np.r_[w + np.cross(mount, w) + gb + rng.normal(0, .05, 3), g + np.cross(mount, g) + rng.normal(0, .01, 3)]
-        if reading is None or rng.random() >= stale: reading = new
-        frame = np.r_[cmd, reading, d.qpos[lq] + bias - LEG_DEFAULT + rng.normal(0, .004, 12), d.qvel[lv] + rng.normal(0, .4, 12), prev]
+        low_pass = g if low_pass is None or not lag else low_pass + (g - low_pass)*(1 - np.exp(-.04/lag)); g = low_pass
+        new = np.r_[gain*(w + np.cross(mount, w)) + gb + rng.normal(0, gyro_sd, 3), g + np.cross(mount, g) + rng.normal(0, tilt_sd, 3)]
+        quiet = np.where((quiet == 0) & (odd.random(3) < drop), odd.integers(1, 8, 3), np.maximum(quiet - 1, 0))
+        if reading is None or (rng.random() >= stale and not quiet[0]): reading = new
+        now = np.r_[d.qpos[lq] + bias - LEG_DEFAULT + rng.normal(0, enc_sd, 12), d.qvel[lv] + rng.normal(0, vel_sd, 12)]
+        now[:12] += (odd.random(12) < spike)*odd.uniform(-.35, .35, 12)
+        joints = now if joints is None else np.where(np.tile(np.repeat(quiet[1:] > 0, 6), 2), joints, now)
+        frame = np.r_[cmd, reading, joints, prev]
         memory = np.r_[memory[45:], frame].astype(np.float32)
         a = net.run(None, {key: memory[None]})[0][0].astype(float); act.append(np.abs(a - prev).mean()); prev = a
         old, target = target, np.clip(a*ACTION_SCALE + LEG_DEFAULT, low, high)

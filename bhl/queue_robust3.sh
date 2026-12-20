@@ -1,0 +1,15 @@
+#!/bin/bash
+# Third round: much worse sensors (--noise), at the robot's normal 4 / 4 / 3.5 Nm. Usage: setsid nohup bash bhl/queue_robust3.sh &
+cd "$(dirname "$0")/.." && mkdir -p runs/robust3
+common="--gpu --task robust2 --envs 8192 --torque 4 --ankle 3.5 --history 9 --hidden 512 256 128 --width .18 --ankle-stop -1.05 --end-stops -4 -4 1 --push-from -9999 --track-width .02 --level-down .03"
+train() {
+  name=$1; shift
+  [ -f runs/robust3/$name/DONE ] && return
+  echo "$(date '+%F %T') START $name" >> runs/robust3/queue.txt
+  if .venv/bin/python -W ignore bhl/train.py $common --out runs/robust3/$name "$@" > runs/robust3/$name.log 2>&1
+  then touch runs/robust3/$name/DONE; echo "$(date '+%F %T') DONE $name" >> runs/robust3/queue.txt
+  else echo "$(date '+%F %T') FAILED $name" >> runs/robust3/queue.txt; fi
+}
+# Calmer motor targets (action_rate) make the policy average its ten readings instead of chasing the jitter.
+train noisy --iterations 3000 --seed 31 --lr 1e-4 --noise 1 --resume policies/robust_wide/checkpoint.pt --reset-std .25 --level-start .25 --reward progress=3 catch_step=4 ankle_effort=-.2 knee_effort=-.1 action_rate=-.06
+echo "$(date '+%F %T') QUEUE FINISHED" >> runs/robust3/queue.txt
