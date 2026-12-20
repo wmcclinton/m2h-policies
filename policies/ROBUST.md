@@ -20,7 +20,18 @@ fells 16 of 20. More than about 5 degrees of encoder jitter fells both round two
 
 Where they break, each factor raised every 8 s: [charts](../docs/limits/round2), [videos](../videos/round2/limits).
 
-On the robot, `python run_short_step.py --robot wide` selects it with 4 / 4 / 3.5 Nm limits. In rehearsal (the robot's code, simulated motors) 5+5, 5+10, and 5+10 and 10+10 lb with 4 degrees of calibration error passed, 23 s each. A 10+10 lb run without that error was stopped by the launcher after 14 s for a late control loop.
+On the robot, `python run_short_step.py --robot wide` selects it with 4 / 4 / 3.5 Nm limits. In rehearsal (the robot's code, simulated motors) 5+5, 5+10, and 5+10 and 10+10 lb with 4 degrees of calibration error passed, 23 s each. 10+10 lb without it passed 3 of 4; one run was stopped by the launcher after 14 s for a late control loop (timing, not a fall).
+
+**Side by side at 4 / 4 / 3.5 Nm for every policy**, falls ([all six policies](../videos/round2/all-policies), [four policies by difficulty](../videos/round2/difficulty)):
+
+| Test | `legs_step` | `robust_memory` | `robust_v2` | `robust_wide` |
+|---|---|---|---|---|
+| 5+5, 10+10 or 5+10 lb, stand and walk | 11 of 90 | 0 of 90 | 0 of 90 | 0 of 90 |
+| Encoders off by up to 6 / 9 degrees | 10 / 25 of 30 | 0 / 11 of 30 | 0 / 6 of 30 | 0 / 7 of 30 |
+| Seven shoves in 30 s, 0.2 / 0.3 / 0.4 m/s | 1 / 9 / 29 of 30 | 0 / 6 / 26 of 30 | 0 / 10 / 30 of 30 | 0 / 6 / 29 of 30 |
+| Everything at once, expected / hard | 15 / 29 of 30 | 1 / 20 of 30 | 4 / 29 of 30 | 5 / 28 of 30 |
+
+At these limits `robust_memory` is still ahead with everything at once, but it leans on the ankle end stops (see First round), which the real robot should not do.
 
 ## `robust_v2`
 

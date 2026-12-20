@@ -25,7 +25,7 @@ POLICIES = {"OLD legs_step": (ROOT/"legs_step/policy.onnx", 4, 4, 3.5), "NEW rob
             "NEW robust_memory_hip5": (ROOT/"robust_memory_hip5/policy.onnx", 5, 4, 3.5)}
 WALK = dict(vx=.2, until=12.); USUAL = dict(enc=2., drift=2., imu=2., gyro=.03, stale=.1)
 sensors = lambda enc=2, drift=2, imu=2, gyro=.03: dict(enc=enc, drift=drift, imu=imu, gyro=gyro, stale=.1)
-STOPS = "Known problem: while walking, legs_step and round one (robust_memory, _plain, _hip5) rest on the ankle end stops. robust_v2 and robust_wide do not."
+STOPS = "Known problem: legs_step and robust_memory walk on their ankle end stops. robust_v2 and robust_wide do not."
 ALWAYS = "Always on: random noise on every reading, 10% repeated IMU readings, 8 to 32 ms delay, random floor friction."
 CLIPS = {      # name: (question, card text, walks?, [(column title, conditions)])
     "1-weights": ("How much shoulder weight can it carry, and can it be uneven?",
