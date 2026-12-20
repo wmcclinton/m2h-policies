@@ -16,6 +16,7 @@ The average of the weights of `robust_filter` and `robust_calm` (below), made by
 | RMS knee torque, standing / walking 0.2 m/s | 0.80 / 1.99 Nm | 1.20 / 2.08 Nm | 0.93 / 2.03 Nm | 1.03 / 2.04 Nm |
 
 It is a balanced choice, not a clear win: the differences between the last three are within chance. The gain over `robust_wide` on sensors is not.
+Videos against three older policies: [videos/round3/blend](../videos/round3/blend).
 It never walks on the ankle end stops. Weak points: 4 degrees of encoder jitter or more (19 of 48), encoders all off by 9 degrees (20 of 48), and shoves with 10 lb per shoulder
 (72 of 100 at 0.25 m/s). All results: [robust_blend/tests.txt](robust_blend/tests.txt).
 
