@@ -1,6 +1,28 @@
 # Robust stand-and-walk policies (simulation only, none tested on the robot)
 
-## Best so far: `robust_calm`
+## Best so far: `robust_blend`
+
+The average of the weights of `robust_filter` and `robust_calm` (below), made by `bhl/blend.py`; no training of its own, so there is no checkpoint. Same inputs
+(450, `history_length: 9`), 4 / 4 / 3.5 Nm. Falls on random seeds that played no part in choosing it:
+
+| Test | `robust_wide` | `robust_filter` | `robust_calm` | `robust_blend` |
+|---|---|---|---|---|
+| 19 sensor problems | 280 of 912 | 184 of 912 | 184 of 912 | 175 of 912 |
+| Several problems at once, medium | 25 of 48 | 10 of 48 | 11 of 48 | 13 of 48 |
+| About 7 shoves in 30 s, four conditions | 211 of 400 | 190 of 400 | 221 of 400 | 200 of 400 |
+| Standing push of 0.3 / 0.4 m/s | 31% / 65% | 30% / 67% | 32% / 68% | 30% / 68% |
+| Harness start, up to 4 degrees calibration error | 5 of 450 | 6 of 450 | 3 of 450 | 3 of 450 |
+| RMS ankle pitch torque, standing / walking 0.2 m/s | 0.89 / 1.68 Nm | 0.66 / 1.67 Nm | 0.66 / 1.63 Nm | 0.63 / 1.66 Nm |
+| RMS knee torque, standing / walking 0.2 m/s | 0.80 / 1.99 Nm | 1.20 / 2.08 Nm | 0.93 / 2.03 Nm | 1.03 / 2.04 Nm |
+
+It is a balanced choice, not a clear win: the differences between the last three are within chance. The gain over `robust_wide` on sensors is not.
+It never walks on the ankle end stops. Weak points: 4 degrees of encoder jitter or more (19 of 48), encoders all off by 9 degrees (20 of 48), and shoves with 10 lb per shoulder
+(72 of 100 at 0.25 m/s). All results: [robust_blend/tests.txt](robust_blend/tests.txt).
+
+On the robot, `python run_short_step.py --robot blend` selects it. In rehearsal (the robot's code, simulated motors) 5+5, 5+10 and 10+10 lb, and 5+10 and 10+10 lb with
+4 degrees of calibration error, all passed: 20 s each without the harness. With uneven weight it drifted 0.7 to 0.9 m sideways in about 1.5 m.
+
+## `robust_filter` and `robust_calm` (round three)
 
 Round three, for noisy sensors (`bhl/queue_robust3.sh`). `robust_filter` continued from `robust_wide` with much worse sensors, while copying what `robust_wide` would do with
 perfect ones. `robust_calm` continued from that with twice the penalty on jerky commands. Same inputs (450, `history_length: 9`) and the robot's normal limits,

@@ -21,7 +21,8 @@ Start long PC jobs detached and at low priority.
 ## Round three, noisy sensors: status Dec 20, 3:30 AM
 
 Asked for by the user: more robust, above all to noisy sensors, at the normal 4 / 4 / 3.5 Nm. `bhl/queue_robust3.sh` runs `noisy`, `filter`, `filter2`, `calm`.
-`filter2` became `policies/robust_filter`, `calm` became `policies/robust_calm`, the current pick (robot launcher: `--robot calm`, rehearsed).
+`filter2` became `policies/robust_filter`, `calm` became `policies/robust_calm`, also rehearsed (`--robot calm`).
+**Current pick: `policies/robust_blend`**, the average of those two (`bhl/blend.py`; robot launcher: `--robot blend`, rehearsed).
 `memory20`, from `calm` with twice the memory (20 frames), was no better and is rejected: 226 of 912 sensor falls (`calm` 213), 247 of 400 under repeated
 shoves (217), 14 of 450 harness starts (3). More training on noise and more memory no longer help the sensor score.
 Videos: `videos/round3`. Test repeated shoves too (`bhl/tools/shoves.py`): `calm` is slightly worse there than `robust_wide`, which single pushes did not show.
@@ -55,7 +56,7 @@ the PC, not in git (150 MB). Weak points of round one: shoves and IMU jitter, wh
 
 ## Next steps
 
-1. Fix the hardware fault below, then a person tries `--robot calm` in a harness, lowered until the feet carry the weight.
+1. Fix the hardware fault below, then a person tries `--robot blend` in a harness, lowered until the feet carry the weight.
 2. Compare the first `short_step_logs/*.csv` with a rehearsal, and adjust the training randomisation to what the real sensors do.
 3. Ideas if more training is wanted: encoder jitter, release from 2 cm above the ground, speed accuracy at 0.1 m/s.
 

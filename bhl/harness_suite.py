@@ -30,6 +30,6 @@ if __name__=="__main__":
     P={x.split("=")[0]:x.split("=")[1].split(",") for x in sys.argv[1:]}; N=30
     C={f"{l[0]}+{l[1]} err{e} held{h} lift{int(z*1000)}mm":(l,e,h,z) for l in ((5,5),(5,10),(10,10)) for e,h,z in ((0,1,0.),(4,0,0.),(4,1,0.),(4,1,.02),(4,4,.02))}
     J=[(p[0],s,l,e,h,z,tuple(map(float,p[1:]))) for p in P.values() for l,e,h,z in C.values() for s in range(N)]
-    with ProcessPoolExecutor(5) as ex: Z=list(ex.map(one,J,chunksize=8))
+    with ProcessPoolExecutor(int(__import__("os").environ.get("WORKERS",5))) as ex: Z=list(ex.map(one,J,chunksize=8))
     print("falls of",N); print(f"{'':34s}"+" ".join(f"{p:>14s}" for p in P))
     for i,c in enumerate(C): print(f"{c:34s}"+" ".join(f"{sum(Z[(k*len(C)+i)*N:(k*len(C)+i+1)*N]):14d}" for k in range(len(P))))

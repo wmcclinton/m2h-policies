@@ -27,10 +27,10 @@ TESTS = {
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("policies", nargs="+")
-    p.add_argument("--trials", type=int, default=24); p.add_argument("--workers", type=int, default=6); p.add_argument("--tests", nargs="*"); p.add_argument("--json"); a = p.parse_args()
+    p.add_argument("--trials", type=int, default=24); p.add_argument("--workers", type=int, default=6); p.add_argument("--tests", nargs="*"); p.add_argument("--json"); p.add_argument("--first", type=int, default=0, help="first random seed"); a = p.parse_args()
     P = {n: (v.split(",")[0], *map(float, v.split(",")[1:])) for n, v in (x.split("=", 1) for x in a.policies)}; tests = [t for t in TESTS if not a.tests or any(x in t for x in a.tests)]
     plan = [(n, t, s) for t in tests for n in P for s in range(a.trials)]
-    jobs = [dict(REAL, policy=P[n][0], hip=P[n][1], knee=P[n][2], ankle=P[n][3], seed=s, load=((5, 5), (10, 10), (5, 10))[s % 3], shove=.15, vx=.2*(s//3 % 2), **{k: v for k, v in TESTS[t].items() if k not in REAL}) for n, t, s in plan]
+    jobs = [dict(REAL, policy=P[n][0], hip=P[n][1], knee=P[n][2], ankle=P[n][3], seed=a.first + s, load=((5, 5), (10, 10), (5, 10))[s % 3], shove=.15, vx=.2*(s//3 % 2), **{k: v for k, v in TESTS[t].items() if k not in REAL}) for n, t, s in plan]
     for j, (_, t, _) in zip(jobs, plan): j.update(TESTS[t])
     with ProcessPoolExecutor(a.workers) as ex: rs = dict(zip(plan, ex.map(job, jobs, chunksize=2)))
     print(f"falls of {a.trials} / shake [deg] / rms ankle pitch torque [Nm]\n{'':28s}" + "".join(f"{n:>22s}" for n in P)); out = {n: {} for n in P}
