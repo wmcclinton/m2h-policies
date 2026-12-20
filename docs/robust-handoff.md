@@ -18,6 +18,17 @@ Training is finished. Best policy: `policies/robust_wide` (robot launcher: `--ro
 Videos: [videos/round2](../videos/round2). **The user wants minimal torque, above all on the ankles: never raise the limits** (this replaces point 3 above).
 Start long PC jobs detached and at low priority.
 
+## Round three, noisy sensors: status Dec 20, 1 AM
+
+Asked for by the user: more robust, above all to noisy sensors, at the normal 4 / 4 / 3.5 Nm. `bhl/queue_robust3.sh` runs `noisy`, `filter`, `filter2`, `calm`.
+`filter2` is finished and saved as `policies/robust_filter`. `calm` continues from it with twice the penalty on jerky commands, against encoder jitter, until about 3 AM.
+Then: pick one, add its robot config and launcher entry, rehearse with the PC idle, film it.
+
+- Noise needs its own difficulty level. Sharing one with calibration error made falls from noise lower both (`noisy`).
+- Copying `robust_wide` on clean sensors teaches filtering (`--guide-clean`).
+- The robot's logs of Dec 18 show little noise: encoders under about 0.1 degrees, no measurable IMU delay, the gyro perhaps 25% too fast. They are short and
+  partly from a harness, so worse noise in real walking is not ruled out.
+
 ## Ankle end stops and pushes: status on Dec 19, 12:35 PM
 
 Every policy up to round one walks with both ankles on their -45 degree stop over 90% of the time. They also use it to survive pushes while standing: with the

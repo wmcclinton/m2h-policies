@@ -1,6 +1,27 @@
 # Robust stand-and-walk policies (simulation only, none tested on the robot)
 
-## Best so far: `robust_wide`
+## Best for noisy sensors: `robust_filter`
+
+Round three (`filter2` in `bhl/queue_robust3.sh`): continued from `robust_wide` with much worse sensors, while copying what `robust_wide` would do with
+perfect ones. Same inputs (450, `history_length: 9`) and the robot's normal limits, 4 / 4 / 3.5 Nm, in training and in every number here. Walks without touching the ankle end stops.
+
+| Test | `robust_memory` | `robust_wide` | `robust_filter` |
+|---|---|---|---|
+| 19 sensor problems, falls | 198 of 912 | 296 of 912 | 201 of 912 |
+| Joint speed jitter of 2 rad/s | 14 of 48 | 36 of 48 | 7 of 48 |
+| Gyro jitter of 25 deg/s | 32 of 48 | 35 of 48 | 19 of 48 |
+| Encoder jitter of 2 / 4 degrees | 1 / 3 of 48 | 3 / 17 of 48 | 2 / 26 of 48 |
+| Several at once, medium / hard | 17 / 46 of 48 | 27 / 48 of 48 | 11 / 43 of 48 |
+| Standing push of 0.3 / 0.4 m/s, falls | not run | 31% / 65% | 30% / 67% |
+| RMS ankle pitch torque in the sensor test, sensors as on the robot | 1.70 Nm | 1.51 Nm | 1.47 Nm |
+| RMS ankle pitch / knee torque, standing | not run | 0.89 / 0.80 Nm | 0.66 / 1.20 Nm |
+
+`robust_memory` does as well on sensors, but only by leaning on the ankle end stops (see First round).
+Weak points: 4 degrees of encoder jitter or more (the robot's logs show under about 0.1), encoders all off by 9 degrees (24 of 48), and more knee torque
+while standing than `robust_wide`. The sensor test is `bhl/noise_suite.py`; all results: [robust_filter/tests.txt](robust_filter/tests.txt).
+Not yet rehearsed with the robot's code, and no robot config yet.
+
+## `robust_wide` (round two)
 
 Continued from the middle of the `robust_v2` run with an 18 cm stance, 4 Nm knees and twice the ankle penalty (`wide` in `bhl/queue_robust2.sh`).
 Same inputs as `robust_v2` (450, `history_length: 9`). Both policies below are tested at the same limits, 5 / 4 / 3.5 Nm (hip / knee / ankle) unless noted.

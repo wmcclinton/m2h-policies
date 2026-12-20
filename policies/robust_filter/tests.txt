@@ -1,0 +1,99 @@
+All at 4 / 4 / 3.5 Nm. 'filter2' is this policy, 'wide' is robust_wide, 'memory' is robust_memory.
+
+## push
+SUMMARY filter2 hip/knee/ankle 4/4/3.5 Nm | falls at 0.3: 30%  at 0.4: 67%  | share of time at limit: hip_roll 32% hip_yaw 29% hip_pitch 15% knee 14% ankle_pitch 32% ankle_roll 14%
+
+## noise
+falls of 48 / shake [deg] / rms ankle pitch torque [Nm]
+                                           filter2                  wide                memory
+as on the robot                    0   4.06   1.47       1   4.59   1.51       1   3.53   1.70
+encoder jitter 2 deg               2   5.13   1.99       3   5.72   1.94       1   4.43   1.90
+encoder jitter 4 deg              26   7.41   2.29      17   7.96   2.20       3   5.64   2.01
+encoder jitter 6 deg              47   8.18   2.46      47   8.39   2.32      14   6.97   2.04
+joint speed jitter 2 rad/s         7   5.48   1.80      36   7.71   2.05      14   5.98   2.02
+tilt jitter 3 deg                  0   4.52   1.70       2   5.64   1.86       1   4.37   1.99
+tilt jitter 5 deg                  2   5.14   1.97      10   6.97   2.13       3   5.14   2.12
+gyro jitter 25 deg/s              19   6.55   2.20      35   7.77   2.23      32   6.69   2.22
+tilt 0.1 s late                    0   4.09   1.46       1   4.76   1.53       0   3.72   1.73
+tilt 0.2 s late                    0   4.10   1.48       2   4.74   1.55       1   3.80   1.76
+gyro 35% too fast                  0   4.04   1.45       1   4.66   1.51       1   3.44   1.69
+gyro 35% too slow                  0   4.08   1.47       1   4.83   1.57       6   3.98   1.78
+spikes, 1 in 100                   0   4.34   1.63       0   5.03   1.65       0   3.91   1.76
+dropouts, 1 in 100                 3   3.88   1.47      13   3.63   1.47       6   3.53   1.71
+dropouts, 1 in 30                 14   3.22   1.47      26   2.45   1.46      22   2.48   1.64
+encoders off by 9 deg             24   3.50   1.59      24   3.79   1.66      27   2.65   1.70
+IMU off by 12 deg                  3   4.18   1.59       2   4.65   1.64       3   3.58   1.88
+all, medium                       11   5.49   2.07      27   6.73   2.12      17   5.39   1.99
+all, hard                         43   7.37   2.18      48    nan    nan      46   6.50   1.55
+TOTAL                            201                   296                   198                 of 912
+
+## suite
+
+### runs/robust3/filter2/policy_3500.onnx
+test                         5+5   10+10    5+10    vx     vy     wz   steps/s tilt  stagger width  side cm | rms hip knee anklP anklR | at limit hip knee ankle
+stand                       0/6     0/6     0/6   +0.00  +0.00  +0.00    0.0      3     0.1  18.4   0.7    |  1.22 1.20 0.66  0.53  |    1%   0%   0%
+stand, real sensors         0/6     0/6     0/6   +0.00  +0.00  +0.00    0.0      3     0.5  17.4   0.7    |  1.14 1.22 0.75  0.56  |    1%   0%   0%
+stand, bad sensors          0/6     0/6     0/6   +0.00  +0.00  +0.00    0.0      4     1.0  16.2   0.7    |  1.06 1.22 0.87  0.65  |    1%   0%   1%
+stand, push 0.4             1/6     6/6     5/6   -0.02  +0.02  +0.01    1.1     14     1.1  17.1   1.0    |  1.94 1.50 1.43  1.19  |   12%   3%   9%
+stand, push 0.6             6/6     6/6     6/6   -0.08  +0.01  +0.04    nan    nan     nan   nan   nan    |  1.93 1.43 1.37  1.20  |   11%   2%   8%
+stand, push 0.8             6/6     6/6     6/6   -0.09  +0.04  -0.01    nan    nan     nan   nan   nan    |  1.86 1.37 1.32  1.11  |   10%   1%   7%
+stand, shove 0.4            4/6     6/6     6/6   -0.04  +0.02  +0.00    1.2     22     1.4  17.3   1.2    |  2.01 1.52 1.51  1.26  |   12%   3%  10%
+stand, shove 0.6            6/6     6/6     6/6   -0.07  -0.00  -0.03    nan    nan     nan   nan   nan    |  1.92 1.41 1.40  1.18  |   11%   1%   8%
+staggered start             0/6     0/6     0/6   +0.00  +0.00  +0.00    0.3      5     0.3  18.2   0.7    |  1.18 1.17 0.79  0.57  |    1%   0%   1%
+walk 0.1                    0/6     0/6     0/6   +0.12  +0.00  -0.03    6.4      4     nan   nan   nan    |  2.50 1.93 1.45  1.13  |   15%   6%   6%
+walk 0.2                    0/6     0/6     0/6   +0.18  +0.00  -0.05    6.0      5     nan   nan   nan    |  2.61 2.08 1.67  1.08  |   21%   8%   8%
+walk 0.2, bad sensors       0/6     0/6     0/6   +0.17  +0.00  -0.06    6.0      6     nan   nan   nan    |  2.64 2.08 1.72  1.20  |   23%   8%   9%
+walk 0.15, push 0.4         1/6     6/6     6/6   +0.08  +0.01  -0.07    5.8     12     nan   nan   nan    |  2.54 2.02 1.75  1.39  |   21%   8%  12%
+walk then stand             0/6     0/6     0/6   +0.18  +0.00  -0.05    2.7      5     0.5  17.6   0.5    |  1.89 1.67 1.26  0.83  |   10%   4%   4%
+back 0.1                    0/6     0/6     0/6   -0.12  -0.00  +0.03    5.4      7     nan   nan   nan    |  2.32 1.61 1.67  1.13  |   14%   3%   9%
+side 0.1                    0/6     0/6     0/6   +0.00  +0.14  +0.10    6.0      6     nan   nan   nan    |  2.58 1.66 1.38  1.32  |   22%   3%   5%
+turn 0.3                    0/6     0/6     0/6   -0.02  -0.02  +0.22    6.1      5     nan   nan   nan    |  2.44 1.48 1.24  1.24  |   15%   2%   3%
+total falls 95 of 306
+
+### policies/robust_wide/policy.onnx
+test                         5+5   10+10    5+10    vx     vy     wz   steps/s tilt  stagger width  side cm | rms hip knee anklP anklR | at limit hip knee ankle
+stand                       0/6     0/6     0/6   +0.00  -0.00  +0.00    0.1      5     0.2  18.1   1.2    |  1.05 0.80 0.89  0.50  |    1%   0%   0%
+stand, real sensors         0/6     0/6     0/6   +0.00  -0.00  +0.00    0.1      5     0.5  17.1   1.2    |  1.04 0.83 0.94  0.50  |    1%   0%   1%
+stand, bad sensors          0/6     0/6     0/6   +0.00  -0.00  +0.00    0.1      5     1.0  16.0   1.2    |  1.09 0.85 1.06  0.58  |    1%   0%   1%
+stand, push 0.4             4/6     6/6     5/6   -0.02  -0.00  +0.06    1.4     14     1.6  17.3   0.9    |  1.90 1.38 1.54  1.14  |   11%   3%   9%
+stand, push 0.6             6/6     6/6     6/6   -0.05  +0.03  +0.09    nan    nan     nan   nan   nan    |  1.90 1.34 1.52  1.14  |   11%   3%   9%
+stand, push 0.8             6/6     6/6     6/6   -0.07  +0.04  +0.02    nan    nan     nan   nan   nan    |  1.84 1.24 1.42  1.04  |    9%   2%   7%
+stand, shove 0.4            5/6     6/6     6/6   -0.01  +0.01  +0.01    0.9     12     1.1  17.4   0.8    |  1.94 1.39 1.55  1.17  |   12%   3%   9%
+stand, shove 0.6            6/6     6/6     6/6   -0.05  +0.02  +0.06    nan    nan     nan   nan   nan    |  1.88 1.34 1.51  1.13  |   11%   3%   8%
+staggered start             0/6     0/6     0/6   +0.00  -0.00  -0.00    0.3      5     0.4  17.8   0.7    |  1.18 0.85 1.01  0.64  |    2%   0%   1%
+walk 0.1                    0/6     0/6     0/6   +0.15  +0.00  -0.03    6.2      6     nan   nan   nan    |  2.67 1.82 1.52  1.10  |   20%   6%   7%
+walk 0.2                    0/6     0/6     0/6   +0.21  +0.01  -0.04    5.7      7     nan   nan   nan    |  2.78 1.99 1.68  1.11  |   27%   9%  10%
+walk 0.2, bad sensors       0/6     0/6     0/6   +0.20  +0.01  -0.04    5.7      7     nan   nan   nan    |  2.74 2.02 1.74  1.21  |   27%   9%  10%
+walk 0.15, push 0.4         3/6     6/6     6/6   +0.11  +0.02  -0.08    5.6     13     nan   nan   nan    |  2.56 1.89 1.76  1.36  |   22%   8%  12%
+walk then stand             0/6     0/6     0/6   +0.21  +0.00  -0.04    2.6      6     0.5  16.9   1.0    |  2.00 1.48 1.33  0.85  |   12%   4%   5%
+back 0.1                    0/6     0/6     0/6   -0.11  -0.01  +0.07    5.6      7     nan   nan   nan    |  2.47 1.61 1.73  1.14  |   16%   2%   9%
+side 0.1                    0/6     0/6     0/6   +0.02  +0.12  +0.13    6.3      6     nan   nan   nan    |  2.67 1.57 1.43  1.31  |   25%   2%   5%
+turn 0.3                    0/6     0/6     0/6   +0.01  -0.02  +0.26    6.2      6     nan   nan   nan    |  2.55 1.41 1.33  1.20  |   18%   1%   4%
+total falls 101 of 306
+
+## harness
+falls of 30
+                                         filter2           wide
+5+5 err0 held1 lift0mm                         0              0
+5+5 err4 held0 lift0mm                         0              0
+5+5 err4 held1 lift0mm                         0              0
+5+5 err4 held1 lift20mm                        2              0
+5+5 err4 held4 lift20mm                        0              1
+5+10 err0 held1 lift0mm                        0              0
+5+10 err4 held0 lift0mm                        1              0
+5+10 err4 held1 lift0mm                        0              0
+5+10 err4 held1 lift20mm                       2              2
+5+10 err4 held4 lift20mm                       0              2
+10+10 err0 held1 lift0mm                       0              0
+10+10 err4 held0 lift0mm                       0              0
+10+10 err4 held1 lift0mm                       0              0
+10+10 err4 held1 lift20mm                      0              0
+10+10 err4 held4 lift20mm                      1              0
+
+## gait
+filter2                0 lb, told 0.1: falls 0/6  speed +0.13  steps/s 6.4  ankle on stop   0%  knee  11
+filter2                0 lb, told 0.2: falls 0/6  speed +0.18  steps/s 6.1  ankle on stop   0%  knee  11
+filter2                0 lb, told 0.3: falls 0/6  speed +0.21  steps/s 5.9  ankle on stop   0%  knee  11
+filter2                5 lb, told 0.1: falls 0/6  speed +0.14  steps/s 6.1  ankle on stop   0%  knee  12
+filter2                5 lb, told 0.2: falls 0/6  speed +0.20  steps/s 5.8  ankle on stop   0%  knee  12
+filter2                5 lb, told 0.3: falls 0/6  speed +0.24  steps/s 5.4  ankle on stop   0%  knee  11
