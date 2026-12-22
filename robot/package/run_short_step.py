@@ -3,6 +3,10 @@
     --robot legs      BHL v1.0 legs with a 5 lb weight on each shoulder (default)
     --robot robust    the same robot with 5 to 10 lb on each shoulder; the policy remembers the last 4 sensor readings
     --robot wide      like robust, but stands with the feet 18 cm apart, walks off the ankle end stops, remembers 9 readings
+    --robot calm, blend, filter    like wide, trained for noisier sensors
+    --robot v2        like wide with a narrower stance; trained with 5 Nm hips and knees, limited to 4 Nm here
+    --robot plain, hip5    first-round policies; like robust, they walk on the ankle end stops. hip5 was trained with 5 Nm hips, 4 Nm here
+    --robot biped     the lab's older biped_4Nm policy
     --robot hybrid    BHL v1.0 legs under the BHL v1.5 torso and arms; the arms must hold their pose by themselves
 
 Goes in the Berkeley-Humanoid-Lite root on the robot computer, next to run_locomotion_gamepad.py, which it reuses
@@ -26,7 +30,10 @@ ROOT = Path(__file__).resolve().parent
 # robot: (config, hip and knee torque limit [Nm])
 ROBOTS = {"legs": ("configs/policy_legs_step.yaml", 4.0), "hybrid": ("configs/policy_hybrid_step.yaml", 5.0),
           "robust": ("configs/policy_robust_memory.yaml", 4.0), "wide": ("configs/policy_robust_wide.yaml", 4.0),
-          "calm": ("configs/policy_robust_calm.yaml", 4.0), "blend": ("configs/policy_robust_blend.yaml", 4.0)}
+          "calm": ("configs/policy_robust_calm.yaml", 4.0), "blend": ("configs/policy_robust_blend.yaml", 4.0),
+          "filter": ("configs/policy_robust_filter.yaml", 4.0), "v2": ("configs/policy_robust_v2.yaml", 4.0),
+          "hip5": ("configs/policy_robust_memory_hip5.yaml", 4.0), "plain": ("configs/policy_robust_plain.yaml", 4.0),
+          "biped": ("configs/policy_biped_4Nm.yaml", 4.0)}
 ANKLE_LIMIT, MAX_FORWARD = 3.5, 0.2
 KP, KD = 20.0, 2.0
 
